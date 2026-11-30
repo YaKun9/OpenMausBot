@@ -6,8 +6,7 @@ import { teamPeoplePage } from "@/lib/app-links";
 import { cloudFilesBridge } from "@/lib/cloud-files";
 import { moveLine } from "@/lib/cloud-send";
 import { activeLocale, t } from "@/lib/i18n";
-import { buyOfferAllowed, cloudCreditLine, cloudPlanLabel, cloudPlanLine, cloudPlanView, cloudTrialView, moneyBackLine, offerTrialDays, trialRunning, type CloudPlanView } from "@/lib/cloud-plan";
-import { useCloudOffer } from "@/lib/use-cloud-offer";
+import { cloudCreditLine, cloudPlanLabel, cloudPlanLine, cloudPlanView, cloudTrialView, trialRunning, type CloudPlanView } from "@/lib/cloud-plan";
 import type { LocaleKey } from "@/locales";
 import { AccountsSheet } from "./AccountMenu";
 import { Card, SettingRow, SettingsGroup, SettingsLinkRow, SettingsRows } from "./SettingsPrimitives";
@@ -15,7 +14,6 @@ import { productName } from "@/lib/brand";
 import { type CloudRenewalActions } from "./CloudCancelPlan";
 import { SignOutConfirm } from "./settings/SignOutConfirm";
 import { CancelPlanRow, KeepPlanButton, endedLine, planLayout, planTitle, renewalLine } from "./settings/plan-parts";
-import type { UpgradeUi } from "./CloudUsageMeter";
 import type { CloudUsage } from "../../electron/cloud-home.mjs";
 import { StagingMark } from "./cloud-buy/parts";
 import { CloudSetupSteps } from "./CloudSetupSteps";
@@ -130,7 +128,7 @@ function dashboardLabel(account: CloudAccountState, view: CloudPlanView): string
   return t("cloudAccount.dashboard");
 }
 
-export function CloudPlanOnCloud({ bridge, usage = null, upgrade, extra }: { bridge: CloudPlanBridge; usage?: CloudUsage | null; upgrade?: UpgradeUi; extra?: ReactNode }) {
+export function CloudPlanOnCloud({ bridge, usage = null, extra }: { bridge: CloudPlanBridge; usage?: CloudUsage | null; extra?: ReactNode }) {
   const [plan, setPlan] = useState<CloudPlanSnapshot | null>(null), [failed, setFailed] = useState(false), [refused, setRefused] = useState(false);
   const [reads, setReads] = useState(0);
   useEffect(() => {
@@ -156,7 +154,7 @@ export function CloudPlanOnCloud({ bridge, usage = null, upgrade, extra }: { bri
     : cancelled && renewal ? <KeepPlanButton actions={renewal} onChanged={() => setReads((count) => count + 1)} />
     : plan ? <button type="button" className="ui-button ui-button-primary" data-plan-manage="" onClick={() => act(() => bridge.manage())}>{(plan.trial && !plan.renewal?.cancelled && cloudTrialView(plan.trial).action?.label) || t("settings.plan.manage")}</button> : null;
   return <div data-cloud-plan={plan?.status ?? "loading"} className="contents">
-    {planLayout({ title, primary, usage, upgrade, extra,
+    {planLayout({ title, primary, usage, extra,
       subtitle: plan?.status === "signin" ? t("cloudAccount.onCloudSignIn") : cancelled && plan?.renewal ? endedLine(plan.renewal) : renewalLine(plan?.renewal),
       message: trialLines(plan?.trial, plan?.credit) || failed ? <>{trialLines(plan?.trial, plan?.credit)}{failed && <p role="alert" className="text-danger">{t("cloudAccount.actionFailed")}</p>}</> : undefined,
       cancel: plan?.renewal && renewal ? <CancelPlanRow renewal={plan.renewal} actions={renewal} onChanged={() => setReads((count) => count + 1)} /> : undefined })}
@@ -183,13 +181,13 @@ export function TeamPeopleCard({ team, admin, owner = false }: { team: { id: str
 
 /** One MausBot account, shown as two pages: `account` (who is signed in, sign in and out) and `plan` (the plan, its Cloud
  * and cancelling it). */
-export function CloudAccountSettings({ linkRequest = 0, cloudHome = false, teamHome, onAddCloud, onSignIn, part = "plan", advanced = true, usage = null, upgrade, extra, avatar }: {
+export function CloudAccountSettings({ linkRequest = 0, cloudHome = false, teamHome, onSignIn, part = "plan", advanced = true, usage = null, extra, avatar }: {
   /** the person's picture, for the account card's leading slot */
   avatar?: ReactNode;
-  linkRequest?: number; cloudHome?: boolean; teamHome?: { name: string; cloudPage?: string }; onAddCloud?: () => void; onSignIn?: () => void;
+  linkRequest?: number; cloudHome?: boolean; teamHome?: { name: string; cloudPage?: string }; onSignIn?: () => void;
   part?: "account" | "plan" | "sign-out"; advanced?: boolean;
   /** Plan & billing's This week, from the plan bridge */
-  usage?: CloudUsage | null; upgrade?: UpgradeUi;
+  usage?: CloudUsage | null;
   /** a row for the Plan card (Simple's What this place cost) */
   extra?: ReactNode;
 } = {}) {
@@ -250,13 +248,12 @@ export function CloudAccountSettings({ linkRequest = 0, cloudHome = false, teamH
   const [moveNotice] = useCloudSendNotice(bridge ? window.ogb?.cloudSendPage : undefined);
   const move = moveNotice?.move ? moveLine(moveNotice.move, "local") : null;
   const moving = move && move.kind !== "done" ? move.text : null;
-  const offer = useCloudOffer(Boolean(account) && buyOfferAllowed(cloudPlanView(account)), account?.offer);
   const renewal: CloudRenewalActions | null = bridge?.cancelPlan && bridge.keepPlan ? { cancel: survey => bridge.cancelPlan!(survey), keep: () => bridge.keepPlan!() } : null;
   if (!bridge) {
     const plan = window.ogb?.remoteClient?.active || !cloudHome ? undefined : window.ogb?.cloudPlan;
     if (part !== "plan") return null;
     return cloudHome && teamHome ? null
-      : plan ? <CloudPlanOnCloud bridge={plan} usage={usage} upgrade={upgrade} extra={extra} /> : <p className="px-4 text-[13px] text-ink-secondary">{t("cloudAccount.desktopOnly")}</p>;
+      : plan ? <CloudPlanOnCloud bridge={plan} usage={usage} extra={extra} /> : <p className="px-4 text-[13px] text-ink-secondary">{t("cloudAccount.desktopOnly")}</p>;
   }
   const view = cloudPlanView(account);
   const signed = account && ["connected", "unavailable", "reauth-required"].includes(account.status);
@@ -266,9 +263,7 @@ export function CloudAccountSettings({ linkRequest = 0, cloudHome = false, teamH
   const setUp: CloudMachine | undefined = view.kind === "paid" ? { status: "provisioning" } : undefined;
   const machine: CloudMachine | undefined = onTeamPlan ? team?.machine ?? setUp : account?.status === "connected" ? account.machine ?? setUp : undefined;
   const enrollment = account?.status === "connecting" ? account.enrollment : undefined;
-  const moneyBack = moneyBackLine(offer);
   const signedOut = view.kind === "signed-out" || view.kind === "removed";
-  const startLabel = t(offerTrialDays(offer) !== null ? "cloudIntro.start" : "cloudAccount.upgrade");
   const errorLine = error && <p role="alert" className="px-4 text-[12px] leading-4 text-danger">{t("cloudAccount.actionFailed")}</p>;
   // Clear and sign in again: the saved sign-in goes, then the sign-in starts as Sign in's does.
   const resetSaved = bridge.resetSaved && account?.reset ? () => void perform(async () => {
@@ -318,9 +313,7 @@ export function CloudAccountSettings({ linkRequest = 0, cloudHome = false, teamH
   if (part === "sign-out") return null;
 
   const cancelled = account?.status === "connected" && account.renewal?.cancelled === true;
-  const primary = resetSaved ? resetButton() : signedOut || (view.kind === "free" && buyOfferAllowed(view))
-    ? onAddCloud && buyOfferAllowed(view) && <button type="button" disabled={busy} className="ui-button ui-button-primary" data-plan-add="" onClick={onAddCloud}>{startLabel}</button>
-    : view.kind === "reauth"
+  const primary = resetSaved ? resetButton() : view.kind === "reauth"
       ? <button type="button" disabled={busy} className="ui-button ui-button-primary" onClick={() => void perform(() => bridge.signInAgain())}>{t("cloudAccount.signInAgain")}</button>
       : cancelled && renewal ? <KeepPlanButton actions={renewal} onChanged={() => void perform(() => bridge.state())} />
       : signed && <button type="button" disabled={busy} className="ui-button ui-button-primary" data-plan-manage="" onClick={() => void perform(() => bridge.openDashboard())}>{view.kind === "free" ? t("cloudAccount.dashboard") : dashboardLabel(account, view)}</button>;
@@ -329,8 +322,8 @@ export function CloudAccountSettings({ linkRequest = 0, cloudHome = false, teamH
     : view.kind === "paid" && account.status === "connected" ? planTitle(view.label, account.renewal, trialRunning(account.trial))
     : line ?? t("settings.simple.billing.plan");
   return <>
-    {planLayout({ title, primary: primary || undefined, usage, upgrade, extra, footnote: moneyBack,
-      subtitle: view.kind === "signed-out" ? t("settings.plan.offer") : cancelled && account?.status === "connected" && account.renewal ? endedLine(account.renewal)
+    {planLayout({ title, primary: primary || undefined, usage, extra,
+      subtitle: cancelled && account?.status === "connected" && account.renewal ? endedLine(account.renewal)
         : view.kind === "paid" && view.checking ? t("cloudAccount.checking") : message ?? (account?.status === "connected" ? renewalLine(account.renewal) : undefined),
       // Only a trial or a staging account has a line here; an empty node would add height to the row.
       message: signed && (account.staging || (account.status === "connected" && trialLines(account.trial, account.credit)))

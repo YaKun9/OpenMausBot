@@ -4,6 +4,9 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Message } from "@/state/store";
+import { StoreContext } from "@/state/store";
+import { usePanelPage, type PanelPage } from "@/lib/page-open";
+import { PublishedPageCard } from "./PublishedPageCard";
 
 const dispatch = vi.fn();
 const api = vi.fn(async (_path: string, _init?: RequestInit) => ({ ok: true }));
@@ -13,9 +16,6 @@ vi.mock("@/state/store", async () => {
 });
 const openExternalLink = vi.fn(async (_url: string) => {});
 vi.mock("@/lib/app-links", () => ({ openExternalLink: (url: string) => openExternalLink(url) }));
-import { StoreContext } from "@/state/store";
-import { usePanelPage, type PanelPage } from "@/lib/page-open";
-import { PublishedPageCard } from "./PublishedPageCard";
 
 const URL = "https://abcdefghijklmnopqrstuvwxyz.mausbot.page/";
 const page = (card: Message["publishedPage"]): Message => ({ id: "m1", at: 1, role: "bot", kind: "text", text: "fallback", publishedPage: card });
@@ -111,10 +111,9 @@ describe("a published page's card", () => {
     desktop({ cloudAccount: {} });
     const { container, root } = render(page({ state: "limit", title: "Bake sale", plan: "free", upgrade: true, usage: { pages: 5, limit: 5 }, message: "server words" }));
     try {
-      expect(container.textContent).toContain("You’ve used your 5 free pages. MausBot Cloud gives you more, and pages without the badge.");
+      expect(container.textContent).toContain("Unpublish a page to make room.");
       expect(container.textContent).toContain("5 of 5 pages");
-      container.querySelector("button")!.click();
-      expect(dispatch).toHaveBeenCalledWith({ type: "openCloudAdd", source: "app_pages" });
+      expect(container.querySelector("button")).toBeNull();
     } finally { root.unmount(); }
   });
 

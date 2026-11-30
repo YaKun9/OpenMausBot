@@ -1,3 +1,4 @@
+import { cloudPlanLabel } from "@/lib/cloud-plan";
 import { t } from "@/lib/i18n";
 import { api, ApiError } from "@/state/store";
 import type { AppBlockedReason, AppDocument } from "../../../shared/app";
@@ -117,6 +118,11 @@ export async function sendAppMessage(args: { botId: string; threadId: string; me
   } catch (error) {
     throw error instanceof ApiError ? new Error(error.message) : new Error(OFFLINE_ERROR.message);
   }
+}
+
+export function publishedPageLimitLine(card: PublishedPageCard): string {
+  if (!card.usage) return card.message ?? "";
+  return t("chat.page.planLimit", { limit: card.usage.limit, plan: card.plan === "free" ? t("settings.account.free") : cloudPlanLabel(card.plan) });
 }
 
 export type PagePublishOutcome = { ok: true; card: PublishedPageCard } | { ok: false; error: string; card?: PublishedPageCard };

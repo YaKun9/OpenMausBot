@@ -42,7 +42,7 @@ function SidebarMock({ usage }: { usage: CloudUsage }) {
       <div className="px-3 pb-3 pt-2">
         {row(CalendarClock, "Routines")}{row(LayoutGrid, "Apps")}{row(Settings, "Settings")}
         <div className="mt-3">
-          {view && <CloudUsageCardView usage={usage} meters={view.meters} band={view.band} upgrade={{ busy: null, note: null, onUpgrade: noop }} onHide={noop} onSeeAll={noop} />}
+          {view && <CloudUsageCardView usage={usage} meters={view.meters} band={view.band} onHide={noop} onSeeAll={noop} />}
         </div>
         <div className="flex min-h-[46px] items-center gap-3 rounded-xl px-3 py-2"><InitialsAvatar initials="MS" size={28} /><span className="truncate text-[14px] font-medium">Maya Shah</span></div>
       </div>
