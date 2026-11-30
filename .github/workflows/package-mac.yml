@@ -1,0 +1,65 @@
+name: Package macOS
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: macOS ${{ matrix.arch }} installer
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            cpu: arm64
+            runner: macos-15
+            app_dir: mac-arm64
+          - arch: x64
+            cpu: x86_64
+            runner: macos-15-intel
+            app_dir: mac
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      OPENMAUSBOT_CUA_ARCHES: ${{ matrix.arch }}
+      OPENMAUSBOT_CUA_ARCHES_PARTIAL: "1"
+      NODE_OPTIONS: --max-old-space-size=4096
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm package:prepare
+      - run: pnpm build:speech
+      - run: pnpm build:cua
+      - name: Build the DMG
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: pnpm exec electron-builder --mac dmg --${{ matrix.arch }} --publish never -c.mac.identity=-
+      - name: Verify the installer and bundled runtime
+        env:
+          APP: release/${{ matrix.app_dir }}/OpenMausBot.app
+          CPU: ${{ matrix.cpu }}
+        run: |
+          test "$(uname -m)" = "$CPU"
+          test "$(lipo -archs "$APP/Contents/MacOS/OpenMausBot")" = "$CPU"
+          codesign --verify --deep --strict "$APP"
+          hdiutil verify release/*-${{ matrix.arch }}.dmg
+          resources="$PWD/$APP/Contents/Resources"
+          node scripts/check-module-scopes.mjs "$resources"
+          node scripts/smoke-browser-bundle.mjs --resources "$resources"
+          OMB_SMOKE_DIST="$resources/server" node scripts/smoke-packaged-server.mjs --browser-bundle "$resources/browser-engine"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: macos-${{ matrix.arch }}-installer
+          path: release/*-${{ matrix.arch }}.dmg
+          if-no-files-found: error
+          retention-days: 14
