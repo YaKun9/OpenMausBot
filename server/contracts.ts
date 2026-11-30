@@ -407,6 +407,8 @@ export interface ProviderSnapshot {
   notEngineCli?: true;
   /** The account runs Google's native Antigravity CLI, not the pinned (Classic) runtime. */
   nativeCli?: true;
+  /** This instance uses an external CLI with its own installation and updates. */
+  externalCli?: true;
   /** Not ready because its runtime is being installed on this computer right now. */
   installing?: true;
   /** With `unavailable`: its status check could not finish (out of time, killed, no room to start it), which says nothing

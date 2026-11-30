@@ -333,13 +333,10 @@ inside the turn's folder: one that names a command, gives no location, or
 reaches outside that folder is asked as usual. A turn fails rather than start
 when the CLI offers no mode or does not confirm `default`.
 
-A new install takes the native CLI; a computer that already has the pinned
-runtime keeps it. An Antigravity account on the pinned runtime moves to the
+By default the app uses Google's installed `agy` CLI (1.5.0 or later). Without a compatible system CLI, a new install takes the managed native CLI and a computer with the pinned runtime keeps it. An Antigravity account on the pinned runtime moves to the
 native CLI through **Switch to Google Antigravity CLI** on its card (its CLI path
 becomes `antigravity` and the CLI is installed); Settings offers no way back. A
-saved `agy_acp_server` path still runs the pinned runtime alone. An account with no CLI
-path, or `agy`, runs the pinned runtime when it is installed, and the native CLI
-otherwise. The native CLI signs in through its own
+saved `agy_acp_server` path still runs the pinned runtime alone. The native CLI signs in through its own
 `acp --login`: the link opens Google, and the code or address the page ends on
 is pasted back into the sign-in card. The app starts the native CLI as if over
 SSH, so each account keeps its own Google sign-in in its own folder, as on the

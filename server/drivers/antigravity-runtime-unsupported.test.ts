@@ -27,11 +27,12 @@ describe("Antigravity on a platform Google publishes no runtime for", () => {
     return directory;
   }
 
-  it("tells a saved legacy agy path that agy is no longer used and names the runtime files to point at", async () => {
-    const error = await resolveAntigravityRuntime("/usr/local/bin/agy", { PATH: "" }, dataDir()).catch((caught: unknown) => caught);
+  it("names the missing runtime and the Classic files for a saved agy path that does not exist", async () => {
+    const directory = dataDir();
+    const error = await resolveAntigravityRuntime(join(directory, "agy"), { PATH: "" }, directory).catch((caught: unknown) => caught);
     expect(error).toMatchObject({ status: 409 });
     const message = (error as Error).message;
-    expect(message).toMatch(/no longer runs the agy command/u);
+    expect(message).toMatch(/Google does not publish/u);
     expect(message).toMatch(/agy_acp_server/u);
     expect(message).toMatch(/localharness_external/u);
   });
