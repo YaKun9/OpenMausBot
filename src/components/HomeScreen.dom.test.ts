@@ -10,26 +10,24 @@ import { HomeScreen } from "./HomeScreen";
 let host: HTMLDivElement, root: Root | null = null;
 const settle = () => act(async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); });
 function bridgeOf(view: HomeView, remove?: HomeBridge["remove"]) {
-  return { state: vi.fn(async () => view), onState: vi.fn(() => () => {}), retry: vi.fn(async () => view), signIn: vi.fn(async () => {}), repair: vi.fn(async () => {}),
+  return { state: vi.fn(async () => view), onState: vi.fn(() => () => {}), retry: vi.fn(async () => view),
     ...(remove ? { remove } : {}) } satisfies HomeBridge;
 }
-async function mount(bridge: HomeBridge, manage?: () => Promise<void>) {
+async function mount(bridge: HomeBridge) {
   root = createRoot(host);
-  await act(async () => { root!.render(createElement(HomeScreen, { bridge, ...(manage ? { manage } : {}) })); });
+  await act(async () => { root!.render(createElement(HomeScreen, { bridge })); });
   await settle();
 }
 const click = async (selector: string) => { const element = host.querySelector<HTMLElement>(selector); expect(element, selector).toBeTruthy(); await act(async () => { element!.click(); }); await settle(); };
 beforeEach(() => { setLocale("en"); host = document.createElement("div"); document.body.append(host); Object.assign(window, { ogb: {} }); });
 afterEach(async () => { await act(async () => root?.unmount()); root = null; host.remove(); });
 
-it("an ended Cloud: Buy again on the Cloud page, and Remove from list asked first in plain words; the Admin's no is said", async () => {
-  const remove = vi.fn(async () => "refused" as const), manage = vi.fn(async () => {});
-  await mount(bridgeOf({ screen: "ended", name: "My Cloud", deleteAt: Date.now() + 2 * 86_400_000, removable: true }, remove), manage);
+it("an ended Cloud: Remove from list asked first in plain words; the Admin's no is said", async () => {
+  const remove = vi.fn(async () => "refused" as const);
+  await mount(bridgeOf({ screen: "ended", name: "My Cloud", deleteAt: Date.now() + 2 * 86_400_000, removable: true }, remove));
   expect(host.querySelector("[data-home-screen]")?.getAttribute("data-home-screen")).toBe("ended");
   expect(host.querySelector("[role='status'] span"), "no spinner for a Cloud that isn't running").toBeNull();
-  expect(host.querySelector("[data-home-action='buy']")?.textContent).toBe("Buy again");
-  await click("[data-home-action='buy']");
-  expect(manage).toHaveBeenCalledTimes(1);
+  expect(host.querySelector("[data-home-action='buy']")).toBeNull();
   await click("[data-home-remove-ask]");
   expect(host.querySelector("[data-home-remove] [role='alertdialog'] p")?.textContent).toBe("Remove “My Cloud” from your list? You can buy a new Cloud any time.");
   expect(remove, "nothing removed before the person says yes").not.toHaveBeenCalled();
@@ -39,10 +37,10 @@ it("an ended Cloud: Buy again on the Cloud page, and Remove from list asked firs
 });
 
 it("Remove from list shows only where the Admin says so and the app can; a Cloud that didn't answer offers Try again", async () => {
-  await mount(bridgeOf({ screen: "ended", name: "Old" }), async () => {});
+  await mount(bridgeOf({ screen: "ended", name: "Old" }));
   expect(host.querySelector("[data-home-remove]"), "not removable: no such choice").toBeNull();
   await act(async () => root?.unmount());
-  await mount(bridgeOf({ screen: "ended", name: "Old", removable: true }), async () => {});
+  await mount(bridgeOf({ screen: "ended", name: "Old", removable: true }));
   expect(host.querySelector("[data-home-remove]"), "an older app without the channel: no such choice").toBeNull();
   await act(async () => root?.unmount());
   const offline = bridgeOf({ screen: "offline", name: "Acme" });
@@ -60,15 +58,10 @@ it("Remove from list shows only where the Admin says so and the app can; a Cloud
   expect(offline.retry.mock.calls.map((call: unknown[]) => call[0] === true)).toEqual([...Array(looks).fill(false), true]);
 });
 
-it("a checkout that wasn't finished continues where this app keeps its page, else on the Cloud page", async () => {
-  const reopen = vi.fn(async () => false), manage = vi.fn(async () => {});
-  Object.assign(window, { ogb: { cloudAdd: { reopen } } });
-  await mount(bridgeOf({ screen: "checkout", name: "Client B" }), manage);
-  await click("[data-home-action='continue']");
-  expect([reopen.mock.calls.length, manage.mock.calls.length]).toEqual([1, 1]);
-  reopen.mockResolvedValue(true);
-  await click("[data-home-action='continue']");
-  expect([reopen.mock.calls.length, manage.mock.calls.length]).toEqual([2, 1]);
+it("an unfinished checkout stays informational", async () => {
+  await mount(bridgeOf({ screen: "checkout", name: "Client B" }));
+  expect(host.textContent).toContain("Client B");
+  expect(host.querySelector("button")).toBeNull();
 });
 
 it("Try again is pressed once at a time: off while its look runs, so a held key or fast clicks never stack looks", async () => {

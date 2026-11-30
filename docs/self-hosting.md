@@ -27,7 +27,7 @@ For server feature switches, defaults and configuration-file instructions, see
 | A domain name, and ports 80 and 443 open | `npx openmausbot serve --domain maus.example.com` | `https://maus.example.com/pair#code=…` |
 | Tailscale on the server and your devices | `npx openmausbot serve --tailscale` | `https://<machine>.<tailnet>.ts.net/pair#code=…` |
 | Only this network (home or office) | `npx openmausbot serve --lan` | `http://192.168.1.20:8799/pair#code=…` |
-| Nothing at all | `npx openmausbot account login`, then `npx openmausbot serve --tunnel` | `https://c-….openmausbot.com/pair#code=…` |
+| A compatible self-hosted control plane configured with `OMB_CONTROL_PLANE_URL` | `npx openmausbot account login`, then `npx openmausbot serve --tunnel` | `https://c-0123456789abcdef0123456789abcdef.example.org/pair#code=…` |
 | Only the phone app, from anywhere (a machine with no tunnel address, for now) | `npx openmausbot login --relay`, then `npx openmausbot serve --relay` | a QR for the MausBot app ([MausBot Relay](phone-relay-server.md)) |
 
 `--lan` can be added to any of the others. Plain `http://` is only for a
@@ -388,8 +388,8 @@ too.
   networks and VPN tunnels are skipped. A machine with no private address
   says so and stays on loopback. Plain http travels in clear, so use it only
   on a network you trust.
-- **`--tunnel`**: `npx openmausbot account login` reserves an address like
-  `https://c-….openmausbot.com` for this machine (an emailed code signs it
+- **`--tunnel`**: set `OMB_CONTROL_PLANE_URL` to your own compatible control plane. Then `npx openmausbot account login` reserves an address like
+  `https://c-0123456789abcdef0123456789abcdef.example.org` for this machine (an emailed code signs it
   in). `serve --tunnel` connects it through a Cloudflare tunnel, the same one
   the desktop app uses for its companion. The first run downloads
   `cloudflared` (pinned version and digest) into the data dir. Only traffic
@@ -1182,9 +1182,8 @@ is bootstrapped; while it does, Settings refuses to change that list and says
 which variable to change instead. One that is empty, as `.env.example` and the
 Compose files leave them, leaves the list to Settings.
 
-The code itself comes from `accounts.openmausbot.com`, the OpenMausBot
-account service, so your server needs no email credentials. Your server asks
-it to send the code, checks the answer, and then issues its own session
+With a self-hosted account service configured through `OMB_CONTROL_PLANE_URL`, your server
+asks that service to send and verify the code and then issues its own session
 cookie: the browser only ever talks to your server, and who is welcome is
 decided only by your allow-list. Wrong codes count against a lockout of
 their own: ten in a minute from one address pause sign-in there for a minute. Sessions from a sign-in show the email in

@@ -15,7 +15,7 @@ import { generateKeyPair, keyPairFromPrivate, TRANSPORT_RELAY, type KeyPair } fr
 import { createE2EOrigin, e2eContextOf, type E2EOriginDeadlines } from "../companion/src/e2e/origin.ts";
 import { E2ERegistry, type E2EContext, type E2EDevices, type Peer } from "../companion/src/e2e/registry.ts";
 import { RelayClient, type RelayStatus } from "../companion/src/e2e/relay-client.ts";
-import { COMPANION_INSTALLATION_CREDENTIAL_FIELD, resolveCompanionControlPlaneURL } from "../electron/companion-account-service.mjs";
+import { COMPANION_INSTALLATION_CREDENTIAL_FIELD, companionCredentialsFor, resolveCompanionControlPlaneURL } from "../electron/companion-account-service.mjs";
 import { createControlPlaneClient } from "../electron/control-plane-client.mjs";
 import { MANAGED_COMPANION_ENDPOINT_FIELD } from "../electron/managed-companion-tunnel.mjs";
 import { createRelayTokenService, validRelayGrant, type RelayGrant } from "../electron/relay-token.mjs";
@@ -222,10 +222,10 @@ export function startPhoneRelay(options: PhoneRelayOptions): PhoneRelay | null {
     // A server's other devices reach it some other way: they are the devices the relay does not carry.
     return { e2e: Math.min(e2eCount, 100), legacy: Math.min(Math.max(sessions.list().length - e2eCount, 0), 100) };
   };
-  const controlPlane = resolveCompanionControlPlaneURL({ isPackaged: true, environment: options.env });
+  const controlPlane = resolveCompanionControlPlaneURL(options.env);
   const client = controlPlane ? createControlPlaneClient({ baseURL: controlPlane }) : null;
   const fetchGrant = options.fetchGrant ?? (async (devicesNow: { e2e: number; legacy: number }) => {
-    const document = openTunnelCredentials(dataDir).read();
+    const document = companionCredentialsFor(openTunnelCredentials(dataDir).read(), controlPlane);
     const stored = document[COMPANION_INSTALLATION_CREDENTIAL_FIELD];
     tunnelReason = tunnelHolder(options.env, dataDir);
     if (tunnelReason) throw Object.assign(new Error(tunnelReason), { code: TUNNEL_HELD });

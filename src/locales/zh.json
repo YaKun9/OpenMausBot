@@ -5175,7 +5175,7 @@
   "remote.client.server.invalidLink": "请粘贴完整的 HTTPS 服务器配对链接，例如 https://bots.example.com/pair#code=XXXX-XXXX-XXXX。配对码应放在 # 之后，而非路径查找字符串中。",
   "remote.client.server.switchNote": "请确认地址，然后在服务器页面上完成配对。日后可使用「服务器」菜单返回这台电脑。",
   "remote.client.companion.option": "桌面伙伴设备",
-  "remote.client.companion.hintDevices": "在另一台桌面应用上，打开「设置 → 设备」并创建六位伴随码。使用它的受管 {app} HTTPS 地址，或以 .ts.net 结尾的完整 Tailscale 名称。如果是自托管服务器或自定义域名，请在这台电脑上安装的应用中选择「自托管服务器」。",
+  "remote.client.companion.hintDevices": "在另一台电脑的桌面应用中，打开「设置 → 设备」，创建六位数伙伴码。在此输入那台电脑以 .ts.net 结尾的完整 Tailscale 名称。如果是自托管服务器或自定义域名，请在这台电脑上安装的应用中选择「自托管服务器」。",
   "remote.client.companion.address": "伙伴设备地址",
   "remote.client.companion.code": "六位数伙伴码",
   "vm.state.notManaged": "非托管",

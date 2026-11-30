@@ -10,7 +10,7 @@ import {
   COMPANION_ACCOUNT_EMAIL_FIELD,
   COMPANION_INSTALLATION_ID_FIELD,
   createCompanionAccountService,
-  resolveCompanionControlPlaneURL,
+  resolveCompanionControlPlaneURL, companionCredentialsFor,
   type CompanionAccountService,
   type CredentialDocument,
 } from "../electron/companion-account-service.mjs";
@@ -119,6 +119,14 @@ export interface TunnelAccount {
   controlPlane: string;
 }
 
+export function tunnelAccountProblem(account: TunnelAccount): string | null {
+  if (account.credentials.status === "unavailable") {
+    return `${account.credentials.file} exists but could not be read; fix or remove it, then try again`;
+  }
+  if (!account.controlPlane) return "Set OMB_CONTROL_PLANE_URL to the HTTPS origin of your control plane.";
+  return null;
+}
+
 export interface TunnelRecovery {
   running(): RunningTunnel | null;
 }
@@ -143,8 +151,13 @@ export function createTunnelAccount(options: {
   };
 }): TunnelAccount {
   const env = options.env ?? process.env;
-  const credentials = openTunnelCredentials(options.dataDir);
-  const controlPlane = resolveCompanionControlPlaneURL({ isPackaged: true, environment: env });
+  const store = openTunnelCredentials(options.dataDir);
+  const controlPlane = resolveCompanionControlPlaneURL(env);
+  const credentials: TunnelCredentials = {
+    ...store,
+    read: () => companionCredentialsFor(store.read(), controlPlane),
+    update: (derive, afterPersist) => store.update(current => derive(companionCredentialsFor(current, controlPlane)), afterPersist),
+  };
   const client = controlPlane ? createControlPlaneClient({ baseURL: controlPlane, fetchImpl: options.fetchImpl }) : null;
   const recovery = options.recovery;
   const service = createCompanionAccountService({
@@ -183,8 +196,8 @@ export function fleetCredential(env: NodeJS.ProcessEnv = process.env): string | 
 
 export async function fleetAccess(options: { credential: string; version?: string; env?: NodeJS.ProcessEnv; fetchImpl?: typeof fetch }): Promise<ManagedTunnelAccess> {
   const env = options.env ?? process.env;
-  const controlPlane = resolveCompanionControlPlaneURL({ isPackaged: true, environment: env });
-  if (!controlPlane) throw new Error("OMB_CONTROL_PLANE_URL is set but is not an https address");
+  const controlPlane = resolveCompanionControlPlaneURL(env);
+  if (!controlPlane) throw new Error("Set OMB_CONTROL_PLANE_URL to the HTTPS origin of your control plane.");
   const client = createControlPlaneClient({ baseURL: controlPlane, fetchImpl: options.fetchImpl });
   try {
     const { endpoint, connectorToken } = await client.ensureEndpoint(options.credential, { appVersion: options.version, kind: "server" });

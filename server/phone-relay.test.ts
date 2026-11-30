@@ -437,7 +437,7 @@ describe("phones through MausBot Relay on a server", () => {
     await new Promise<void>((resolve) => controlPlane.listen(0, "127.0.0.1", resolve));
     cleanup.push(() => new Promise<void>((resolve) => controlPlane.close(() => resolve())));
     // What `openmausbot login --relay` leaves behind: the installation credential, and no tunnel address.
-    writeFileSync(join(dir, "tunnel-account.json"), JSON.stringify({ companionInstallationCredential: credential }), { mode: 0o600 });
+    writeFileSync(join(dir, "tunnel-account.json"), JSON.stringify({ companionControlPlaneOrigin: `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`, companionInstallationCredential: credential }), { mode: 0o600 });
 
     const relay = await startFakeRelay({ keys });
     cleanup.push(() => relay.close());
@@ -460,7 +460,7 @@ describe("phones through MausBot Relay on a server", () => {
     signing = secondSigningKey;
     keys.set("k1", ed25519RawPublicKey(secondSigningKey));
     cleanup.push(() => keys.set("k1", ed25519RawPublicKey(signingKey)));
-    writeFileSync(join(dir, "tunnel-account.json"), JSON.stringify({ companionInstallationCredential: credential }), { mode: 0o600 });
+    writeFileSync(join(dir, "tunnel-account.json"), JSON.stringify({ companionControlPlaneOrigin: `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`, companionInstallationCredential: credential }), { mode: 0o600 });
     relay.restart();
     await waitFor(() => phoneRelay.status().relay === "connected" && requests.length === 2, 5_000);
     expect(requests[1]).toMatchObject({ credential });

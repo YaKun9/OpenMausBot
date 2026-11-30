@@ -33,7 +33,7 @@ const page = (simple = false, moreWaysAsked = false) =>
 
 beforeEach(() => {
   f.bridge = {};
-  f.account = null;
+  f.account = { available: true, status: "signed-out" };
   f.state = state();
 });
 
@@ -59,6 +59,10 @@ describe("How your phone reaches this computer", () => {
     expect(html).toMatch(/data-route-row="wifi"[\s\S]*?data-route-row="relay"[\s\S]*?Keep this computer awake[\s\S]*?data-settings-block="more-ways"[\s\S]*?HTTPS address/);
     expect(html).not.toContain('data-route-row="tailscale"');
     expect(html).not.toContain("More ways in");
+    f.account = { available: false, status: "signed-out", problem: "unconfigured" };
+    const local = page(false);
+    expect(local).toContain('data-route-row="wifi"');
+    expect(local).not.toMatch(/data-route-row="(?:https|relay)"/);
   });
 
   it("in Simple, shows the HTTPS address only when search or a link asks for it", () => {

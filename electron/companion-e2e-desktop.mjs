@@ -1,17 +1,16 @@
 import { companionState, postCompanionMessage, setCompanionE2EHooks } from "./companion.mjs";
-import { COMPANION_INSTALLATION_CREDENTIAL_FIELD, resolveCompanionControlPlaneURL } from "./companion-account-service.mjs";
+import { COMPANION_INSTALLATION_CREDENTIAL_FIELD, companionCredentialsFor, resolveCompanionControlPlaneURL } from "./companion-account-service.mjs";
 import { createCompanionE2E } from "./companion-e2e.mjs";
 export { deviceCounts } from "./companion-e2e.mjs";
 import { createControlPlaneClient } from "./control-plane-client.mjs";
 
 const signedOut = () => Promise.reject(Object.assign(new Error("signed out"), { code: "signed_out" }));
 
-/** The desktop app's end-to-end connection, wired to its sidecar, its account and the power monitor. Dark in a
- * development build unless OMB_CONTROL_PLANE_URL names a control plane. */
-export function createDesktopCompanionE2E({ isPackaged, appVersion, readCredentials, updateCredentials, powerMonitor, log, onState }) {
+/** The desktop app's end-to-end connection, wired to its sidecar, its account and the power monitor. Its remote route needs an explicitly configured control plane. */
+export function createDesktopCompanionE2E({ appVersion, readCredentials, updateCredentials, powerMonitor, log, onState }) {
+  const baseURL = resolveCompanionControlPlaneURL();
   let client = null;
   try {
-    const baseURL = resolveCompanionControlPlaneURL({ isPackaged });
     client = baseURL ? createControlPlaneClient({ baseURL }) : null;
   } catch {
     client = null;
@@ -20,7 +19,7 @@ export function createDesktopCompanionE2E({ isPackaged, appVersion, readCredenti
     readCredentials,
     updateCredentials,
     fetchGrant: (devices) => {
-      const credential = readCredentials()?.[COMPANION_INSTALLATION_CREDENTIAL_FIELD];
+      const credential = companionCredentialsFor(readCredentials(), baseURL)[COMPANION_INSTALLATION_CREDENTIAL_FIELD];
       return client && credential ? client.relayToken(credential, { appVersion, devices }) : signedOut();
     },
     companionState,

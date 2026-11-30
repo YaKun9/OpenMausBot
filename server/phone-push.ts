@@ -8,7 +8,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 
-import { COMPANION_INSTALLATION_CREDENTIAL_FIELD } from "../electron/companion-account-service.mjs";
+import { COMPANION_INSTALLATION_CREDENTIAL_FIELD, companionCredentialsFor, resolveCompanionControlPlaneURL } from "../electron/companion-account-service.mjs";
 import { normalizeControlPlaneURL } from "../electron/control-plane-client.mjs";
 import {
   APNS_TOKEN,
@@ -533,10 +533,10 @@ export function phonePushAccess(controlPlane: unknown, credential: unknown): Ins
 export class PhonePushAccessSource {
   private desktop: InstallationPushAccess | null | undefined;
   private readonly env: NodeJS.ProcessEnv;
-  private readonly options: { tunnelFile: string; defaultControlPlane: string };
+  private readonly options: { tunnelFile: string };
   private readonly cloudHome: CloudHomePushAccess | null;
 
-  constructor(options: { env?: NodeJS.ProcessEnv; tunnelFile: string; defaultControlPlane: string; cloudHome?: { adminOrigin: string; machineId: string; bootstrapSecret: string } | null }) {
+  constructor(options: { env?: NodeJS.ProcessEnv; tunnelFile: string; cloudHome?: { adminOrigin: string; machineId: string; bootstrapSecret: string } | null }) {
     this.env = options.env ?? process.env;
     this.options = options;
     this.cloudHome = cloudHomePushAccess(options.cloudHome);
@@ -546,28 +546,26 @@ export class PhonePushAccessSource {
   receive(message: unknown): boolean {
     if (!message || typeof message !== "object" || (message as { type?: unknown }).type !== PHONE_PUSH_DESKTOP_MESSAGE) return false;
     const access = (message as { access?: unknown }).access;
-    this.desktop = access && typeof access === "object"
+    const received = access && typeof access === "object"
       ? phonePushAccess((access as { controlPlane?: unknown }).controlPlane, (access as { credential?: unknown }).credential)
       : null;
+    this.desktop = received?.controlPlane === resolveCompanionControlPlaneURL(this.env) ? received : null;
     return true;
-  }
-
-  private controlPlane(): string {
-    if (Object.hasOwn(this.env, "OMB_CONTROL_PLANE_URL")) return normalizeControlPlaneURL(this.env.OMB_CONTROL_PLANE_URL ?? "");
-    return this.options.defaultControlPlane;
   }
 
   current(): PhonePushAccess | null {
     if (this.desktop !== undefined) return this.desktop;
+    const controlPlane = resolveCompanionControlPlaneURL(this.env);
+    if (!controlPlane) return this.cloudHome;
     const fromEnv = this.env[PHONE_PUSH_CREDENTIAL_ENV]?.trim() || this.env.OMB_INSTALLATION_CREDENTIAL?.trim();
-    if (fromEnv) return phonePushAccess(this.controlPlane(), fromEnv);
+    if (fromEnv) return phonePushAccess(controlPlane, fromEnv);
     let document: unknown;
     try {
       document = JSON.parse(readFileSync(this.options.tunnelFile, "utf8"));
     } catch {
       return this.cloudHome;
     }
-    const credential = document && typeof document === "object" ? (document as Record<string, unknown>)[COMPANION_INSTALLATION_CREDENTIAL_FIELD] : undefined;
-    return phonePushAccess(this.controlPlane(), credential) ?? this.cloudHome;
+    const credential = document && typeof document === "object" ? companionCredentialsFor(document as Record<string, unknown>, controlPlane)[COMPANION_INSTALLATION_CREDENTIAL_FIELD] : undefined;
+    return phonePushAccess(controlPlane, credential) ?? this.cloudHome;
   }
 }

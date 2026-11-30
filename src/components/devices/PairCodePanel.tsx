@@ -14,9 +14,8 @@ import { Select } from "../Select";
 import { TeamPhoneCard } from "../TeamPhoneCard";
 import { PhoneCodeCard, TypedCode, Waiting } from "./CodeCard";
 
-/** One copyable line to run on a new server: the sign-in a tunnel needs, then the server, in one go. */
 export const SERVER_COMMANDS = {
-  anywhere: "npx openmausbot account login && npx openmausbot serve --tunnel",
+  lan: "npx openmausbot serve --lan",
   tailscale: "npx openmausbot serve --tailscale",
 } as const;
 

@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import fs from "node:fs";
+import path from "node:path";
+import { tmpdir } from "node:os";
+import { createEnvironmentsFile } from "./environments-file.mjs";
 import { createRequire } from "node:module";
 
 import { parseServerInput } from "./server-address.mjs";
@@ -417,6 +421,23 @@ test("the switcher lists My Cloud first, then each team from the session with th
   assert.equal(env.otherPlaces(state, home), 2);
   const serialized = env.parseEnvironments(env.serializeEnvironments(state));
   assert.deepEqual(serialized.environments.find((entry) => entry.id === "t").team, { id: "team-acme", role: "owner" }, "a team entry survives the file");
+  const folder = fs.mkdtempSync(path.join(tmpdir(), "omb-local-places-"));
+  try {
+    const target = path.join(folder, "environments.json");
+    const store = createEnvironmentsFile({ file: () => target, fs, path });
+    fs.writeFileSync(target, env.serializeEnvironments({ ...state, activeId: "t" }));
+    const local = store.read();
+    assert.equal(local.activeId, env.LOCAL_ID);
+    assert.ok(local.environments.some(entry => entry.origin === "https://office.example.test"));
+    assert.ok(local.environments.every(entry => !entry.team && !entry.home && !entry.cloud));
+    assert.throws(() => store.write(env.withEnvironment(local, { origin: TEAM, name: "Server" }, () => "another")), /already saved/);
+    store.write({ ...local, localColor: "blue" });
+    const persisted = env.parseEnvironments(fs.readFileSync(target, "utf8"));
+    assert.deepEqual(persisted.environments.find(entry => entry.id === "t"), serialized.environments.find(entry => entry.id === "t"));
+    assert.equal(store.read().localColor, "blue");
+  } finally {
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
   assert.equal(env.parseEnvironments({ version: 2, environments: [{ id: "x", kind: "remote", name: "X", origin: TEAM, team: { id: "team-acme", role: "god" } }], activeId: "x" }).environments[0].team, undefined, "an unknown role is no team");
   assert.equal(env.parseEnvironments({ version: 2, environments: [{ id: "x", kind: "remote", name: "X", origin: TEAM, home: true, team: { id: "team-acme", role: "admin" } }], activeId: "x" }).environments[0].team, undefined, "My Cloud's entry is never a team's");
 });

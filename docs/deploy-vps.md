@@ -149,7 +149,7 @@ root, sign in again as `maus`; those accounts have different homes and credentia
 
 ## Path A: a public address with one command
 
-No domain, no proxy, no open port. The server gets an address like `https://c-7f3a9c.openmausbot.com` through a Cloudflare tunnel; only traffic through the tunnel reaches it, and that traffic still has to pair.
+Set `OMB_CONTROL_PLANE_URL` to the HTTPS origin of your own compatible account service for both commands below. The server gets an address like `https://c-0123456789abcdef0123456789abcdef.example.org` through a Cloudflare tunnel; only traffic through the tunnel reaches it, and that traffic still has to pair.
 
 ```sh
 npx openmausbot setup          # once: choose AI access, connect, and choose a model
@@ -273,7 +273,7 @@ npx openmausbot pair --label "Kitchen iPad"
 
 ```
 Pairing code   RR8Y-BLR6-H939   works once, until 10:59 · everything
-Link           https://c-7f3a9c.openmausbot.com/pair#code=RR8Y-BLR6-H939
+Link           https://c-0123456789abcdef0123456789abcdef.example.org/pair#code=RR8Y-BLR6-H939
 
   Desktop app   ＋ → Connect to another computer, paste the link
   Phone         scan with your camera or the MausBot app

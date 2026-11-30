@@ -12,6 +12,8 @@ Every bot in the sidebar is a real agent — Claude or Codex running locally und
 personality, its own model, its own cloud computer, and its own connected apps.
 Talk to them like contacts. Watch them work. Approve what matters.
 
+This fork runs the desktop without a MausBot-hosted account. Bots use their provider accounts directly. Phone pairing and sign-in to self-hosted servers remain available.
+
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![Electron](https://img.shields.io/badge/Electron-macOS%20%C2%B7%20Windows%20%C2%B7%20Ubuntu-2B2E3A?logo=electron&logoColor=9FEAF9)
@@ -533,8 +535,8 @@ phone choices, credential storage, and cancellation.
 For a server on a VPS or an always-on computer, run `npx openmausbot serve`
 with one way in: `--public-url` behind your own cloudflared, Caddy or nginx,
 `--domain` for a certificate on your own domain, `--tailscale` for your
-tailnet, `--lan` for this network only, or `--tunnel` (after
-`npx openmausbot account login`) for a free MausBot web address. It prints one
+tailnet, or `--lan` for this network only. The optional `--tunnel` command
+requires a self-hosted account service configured through `OMB_CONTROL_PLANE_URL`. The server prints one
 pairing link; paste it into the desktop app under **＋ → Connect to a
 server**. The short path for each install method (npx, Docker, a service) is
 at the top of [docs/self-hosting.md](docs/self-hosting.md); a server from

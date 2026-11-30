@@ -220,7 +220,7 @@ function PublishedByField({ actions }: { actions: TemplateActions }) {
 export function TemplateNotes({ actions }: { actions: TemplateActions }) {
   const { card, error, saved, downloaded, teamNote } = actions;
   return <>
-    {card.fallback && <p className="mt-1.5 text-[12px] text-ink-secondary">{t(card.fallback === "sign_in" ? "template.signInToPublish" : "template.publishUnavailable")}</p>}
+    {card.fallback && <p className="mt-1.5 text-[12px] text-ink-secondary">{t("template.publishUnavailable")}</p>}
     {card.secret && card.status !== "gone" && card.status !== "published" && !card.fallback && <p role="alert" data-template-secret className="mt-1.5 text-[12px] text-danger">{t("template.secretFound")}</p>}
     {card.status === "failed" && card.error && !card.secret && <p role="alert" dir="auto" className="mt-1.5 text-[12px] text-danger">{card.error}</p>}
     {error && <p role="alert" dir="auto" className="mt-1.5 text-[12px] text-danger">{error}</p>}

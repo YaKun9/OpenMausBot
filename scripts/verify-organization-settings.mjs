@@ -83,6 +83,9 @@ if (process.versions.electron && process.argv.includes(flag)) {
       return client[method](input);
     });
   }
+  for (const [channel, value] of [["home:page", false], ["home:updating", false], ["update:offered", false], ["desktop-language:read", "en"], ["desktop-analytics:read", false]]) {
+    ipcMain.on(channel, event => { event.returnValue = value; });
+  }
   let settingsOpened = 0;
   ipcMain.handle("organization:settings-opened", event => {
     assert.equal(new URL(event.senderFrame.url).origin, localOrigin);
@@ -130,19 +133,18 @@ if (process.versions.electron && process.argv.includes(flag)) {
       await evaluate(`${button(label)}.click()`);
     };
     const fillAddress = async () => evaluate(`(() => { const el = document.querySelector('input[type=url]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, ${JSON.stringify(origin)}); el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-    const openAdvanced = async () => evaluate(`document.querySelector('details summary').click()`);
-    await until(() => evaluate(`Boolean(${button("Sign in with your organization")})`), "optional sign-in form");
+    await until(() => evaluate(`Boolean(${button("Sign in to custom Admin")})`), "optional sign-in form");
     assert.equal(begins, 0); assert.equal(browserRequests.length, 0);
-    assert.equal(await evaluate("document.body.textContent.includes('personal and local models')"), true);
-    await openAdvanced(); await fillAddress(); await click("Sign in to custom Admin");
+    assert.equal(await evaluate("document.body.textContent.includes('Custom Admin portal URL')"), true);
+    await fillAddress(); await click("Sign in to custom Admin");
     await until(() => browserRequests.length === 1, "browser sign-in request");
     assert.deepEqual(browserRequests, [`${origin}/enroll?code=ABCDE-FGHJK`]);
     assert.equal(await evaluate("[...document.querySelectorAll('details')].some(el => el.textContent.includes('ABCDE-FGHJK') && el.open)"), false, "security code stays collapsed by default");
     assert.equal(await evaluate("document.body.textContent.includes('connect automatically')"), true);
     await click("Cancel sign-in");
-    await until(() => evaluate(`Boolean(${button("Sign in with your organization")})`), "cancel restored form");
+    await until(() => evaluate(`Boolean(${button("Sign in to custom Admin")})`), "cancel restored form");
     assert.equal(saved, null);
-    await openAdvanced(); await fillAddress(); await click("Sign in to custom Admin");
+    await fillAddress(); await click("Sign in to custom Admin");
     await until(() => browserRequests.length === 2, "second browser request"); approved = true;
     await until(() => evaluate("document.body.textContent.includes('Fixture Studio')"), "approved company connected");
     assert.equal(await evaluate("document.body.textContent.includes('Approved models: 2')"), true);
@@ -176,14 +178,14 @@ if (process.versions.electron && process.argv.includes(flag)) {
     await click("Disconnect…");
     writeFileSync(join(output, "organization-disconnect-narrow.png"), (await win.webContents.capturePage()).toPNG());
     await click("Disconnect from organization");
-    await until(() => evaluate(`Boolean(${button("Sign in with your organization")})`), "confirmed disconnect");
+    await until(() => evaluate(`Boolean(${button("Sign in to custom Admin")})`), "confirmed disconnect");
     assert.equal(saved, null); assert.equal(revokes, 1); assert.ok(clearsApplied > 0);
-    await openAdvanced(); await fillAddress(); await click("Sign in to custom Admin");
+    await fillAddress(); await click("Sign in to custom Admin");
     await until(() => browserRequests.length === 3, "third browser request"); approved = true;
     await until(() => evaluate("document.body.textContent.includes('Fixture Studio')"), "reconnected company");
     revoked = true; await click("Refresh");
     await until(() => evaluate("document.body.textContent.includes('Disconnect below, then sign in again')"), "revoked access shown");
-    assert.equal(await evaluate(`Boolean(${button("Sign in with your organization")})`), false);
+    assert.equal(await evaluate(`Boolean(${button("Sign in to custom Admin")})`), false);
     await click("Disconnect…"); await click("Disconnect from organization");
     await until(() => client.state().status === "signed-out", "revoked grant cleared");
 
@@ -197,13 +199,11 @@ if (process.versions.electron && process.argv.includes(flag)) {
     const beginsBeforeApp = begins;
     win.setSize(1180, 850);
     await win.loadURL(`${url}?app=1`);
-    await until(() => evaluate("document.body.textContent.includes('Meet OpenMausBot')"), "normal optional welcome flow");
-    assert.equal(await evaluate(`Boolean(${button("Sign in with your organization")})`), false);
+    await until(() => evaluate("Boolean(document.querySelector('[data-sidebar-top-row]'))"), "local workspace ready");
+    assert.equal(await evaluate(`Boolean(${button("Sign in to custom Admin")})`), false);
     assert.equal(begins, beginsBeforeApp);
-    win.webContents.send("app:open-settings");
-    await until(() => evaluate("Boolean(document.querySelector('option[value=organization]'))"), "optional Settings section");
-    await click("Organization");
-    await until(() => evaluate(`Boolean(${button("Sign in with your organization")})`), "Organisation in real app Settings");
+    win.webContents.send("app:open-settings", "organization");
+    await until(() => evaluate(`Boolean(${button("Sign in to custom Admin")})`), "Organisation in real app Settings");
     assert.equal(await evaluate("document.querySelectorAll('[role=dialog]').length"), 1, "welcome yields only to explicit connection Settings");
     await evaluate("new Promise(resolve => setTimeout(resolve, 180))"); // Capture settled navigation colors.
     writeFileSync(join(output, "organization-in-app.png"), (await win.webContents.capturePage()).toPNG());
@@ -212,7 +212,7 @@ if (process.versions.electron && process.argv.includes(flag)) {
     // renderer. Use the actual native transition and menu with recorded
     // confirmation; navigation, preload classification and disk state are real.
     const environmentsFile = join(output, "user-data", "environments.json");
-    const hostedState = { activeId: "old-host", environments: [{ id: "old-host", name: "Retained cloud workspace", origin }] };
+    const hostedState = { activeId: "old-host", environments: [{ id: "old-host", kind: "remote", name: "Retained cloud workspace", origin }] };
     writeFileSync(environmentsFile, serializeEnvironments(hostedState));
     const readEnvironments = () => parseEnvironments(readFileSync(environmentsFile, "utf8"));
     let confirmLocal = false;
@@ -241,7 +241,7 @@ if (process.versions.electron && process.argv.includes(flag)) {
       onSwitch: () => {}, onAddFromClipboard: () => {}, onConnect: () => {}, onForget: () => {}, onOpenSettings: () => {} });
     menu.getMenuItemById("organization-sign-in").click();
     await menuRequest;
-    await until(() => evaluate(`Boolean(${button("Sign in with your organization")})`), "native organisation action opens local Settings before onboarding");
+    await until(() => evaluate(`Boolean(${button("Sign in to custom Admin")})`), "native organisation action opens local Settings before onboarding");
     await until(() => settingsOpened > acknowledgmentsBeforeReturn, "mounted local Organisation settings acknowledged");
     assert.equal(new URL(win.webContents.getURL()).origin, localOrigin);
     assert.equal(readEnvironments().activeId, "local");
@@ -254,7 +254,7 @@ if (process.versions.electron && process.argv.includes(flag)) {
     const previousWindow = win;
     win = await open(true, activeEnvironment(readEnvironments())?.origin ?? `${url}?app=1`);
     previousWindow.destroy();
-    await until(() => evaluate("document.body.textContent.includes('Meet OpenMausBot')"), "local choice survives recreated renderer");
+    await until(() => evaluate("Boolean(document.querySelector('[data-sidebar-top-row]'))"), "local choice survives recreated renderer");
     assert.equal(await evaluate("typeof window.ogb.organization"), "object");
     assert.equal(new URL(win.webContents.getURL()).origin, localOrigin);
     // Simulate the already-confirmed companion disconnect's one-bit restart
@@ -264,14 +264,14 @@ if (process.versions.electron && process.argv.includes(flag)) {
     await entry.restore();
     await until(() => !restartIntent, "confirmed restart intent consumed after local panel mounts");
     assert.equal(readEnvironments().activeId, "local");
-    assert.equal(await evaluate(`Boolean(${button("Sign in with your organization")})`), true);
+    await until(() => evaluate(`Boolean(${button("Sign in to custom Admin")})`), "self-hosted form mounted after restart");
     const receipt = { passed: true, renderer: "OrganizationSettings + actual app shell", preload: "electron/preload.cjs", client: "electron/managed-desktop.mjs",
-      checks: ["organization logo and icon grid", "chosen icon becomes a durable local attachment", "admin removal clears branding without deleting chosen avatar", "one-button default organization sign-in", "custom Admin kept under Advanced", "browser handoff and automatic connection", "security code collapsed and cancel works", "approved company and model counts", "model-only capability sent to private process", "no token or private connection method in renderer", "organisation sign-in preserves local desktop capabilities", "390px no overflow", "cancel/confirm disconnect", "revocation requires reconnect", "remote bridge absent", "normal app startup unchanged", "explicit Organisation Settings before local onboarding", "saved old hosted renderer restored without local authority", "cancel keeps hosted selection", "native menu returns to local Organisation Settings", "hosted entry remains saved", "persisted local selection survives recreated renderer"],
+      checks: ["organization logo and icon grid", "chosen icon becomes a durable local attachment", "admin removal clears branding without deleting chosen avatar", "explicit self-hosted Admin address", "browser handoff and automatic connection", "security code collapsed and cancel works", "approved company and model counts", "model-only capability sent to private process", "no token or private connection method in renderer", "organisation sign-in preserves local desktop capabilities", "390px no overflow", "cancel/confirm disconnect", "revocation requires reconnect", "remote bridge absent", "normal app startup unchanged", "explicit Organisation Settings before local onboarding", "saved old hosted renderer restored without local authority", "cancel keeps hosted selection", "native menu returns to local Organisation Settings", "hosted entry remains saved", "persisted local selection survives recreated renderer"],
       limitation: "Synthetic loopback Admin, confirmation, credential store and utility-process acknowledgement. Renderer recreation and a synthetic restart intent, not an installed update or OS relaunch; no real Admin consent, OS keychain, native driver execution, private runtime synchronization, backups or public DNS/TLS." };
     writeFileSync(join(output, "receipt.json"), `${JSON.stringify(receipt, null, 2)}\n`);
     console.log(JSON.stringify(receipt));
     client.close(); admin.close(); win.destroy(); app.exit(0);
-  }).catch(error => { console.error(error.message); client.close(); admin.close(); app.exit(1); });
+  }).catch(error => { console.error(error); client.close(); admin.close(); app.exit(1); });
 } else {
   const { createServer } = await import("vite");
   const { default: react } = await import("@vitejs/plugin-react");
@@ -286,7 +286,7 @@ if (process.versions.electron && process.argv.includes(flag)) {
     plugins: [react(), tailwindcss(), {
       name: "organization-fixture",
       resolveId(id) { if (id === "virtual:organization-fixture") return `\0${id}`; },
-      load(id) { if (id === "\0virtual:organization-fixture") return `import React from 'react'; import { createRoot } from 'react-dom/client'; import { OrganizationSettings } from '/src/components/OrganizationSettings.tsx'; import { setLocale } from '/src/lib/i18n.ts'; import { StoreProvider } from '/src/state/store.tsx'; import { BotProfileAvatarCard } from '/src/components/BotProfileAvatarCard.tsx'; import { OrganizationIdentity } from '/src/components/OrganizationIdentity.tsx'; import '/src/styles.css'; setLocale('en'); localStorage.setItem('omb-analytics-opt-out','1'); const root = createRoot(document.getElementById('root')); if(location.search.includes('app=1')) { document.body.classList.remove('p-4'); import('/src/App.tsx').then(({default: App}) => root.render(React.createElement(App))); } else if(location.search.includes('branding=1')) { function Fixture() { const [bot, setBot] = React.useState({ id:'fixture-avatar', name:'Studio bot', color:'green', mascotBody:'cursor', avatarCrop:'mascot', messages:[] }); window.fixtureBot = bot; return React.createElement(StoreProvider, null, React.createElement('main', {className:'mx-auto flex max-w-xl flex-col gap-4'}, React.createElement(OrganizationIdentity), React.createElement(OrganizationSettings), React.createElement(BotProfileAvatarCard, {bot, activeState:'idle', mascotMotion:null, onPatch: patch => setBot(b => ({...b,...patch}))}))); } root.render(React.createElement(Fixture)); } else root.render(React.createElement('main',{className:'mx-auto flex max-w-xl flex-col gap-4'},React.createElement(OrganizationSettings)));`; },
+      load(id) { if (id === "\0virtual:organization-fixture") return `import React from 'react'; import { createRoot } from 'react-dom/client'; import { OrganizationSettings } from '/src/components/OrganizationSettings.tsx'; import { setLocale } from '/src/lib/i18n.ts'; import { StoreProvider } from '/src/state/store.tsx'; import { BotProfileAvatarCard } from '/src/components/BotProfileAvatarCard.tsx'; import { OrganizationIdentity } from '/src/components/OrganizationIdentity.tsx'; import '/src/styles.css'; setLocale('en'); localStorage.setItem('omb-analytics-opt-out','1'); const root = createRoot(document.getElementById('root')); if(location.search.includes('app=1')) { document.body.classList.remove('p-4'); import('/src/App.tsx').then(({default: App}) => root.render(React.createElement(App))); } else if(location.search.includes('branding=1')) { function Fixture() { const [bot, setBot] = React.useState({ id:'fixture-avatar', name:'Studio bot', color:'green', mascotBody:'cursor', avatarCrop:'mascot', messages:[] }); window.fixtureBot = bot; return React.createElement(StoreProvider, null, React.createElement('main', {className:'mx-auto flex max-w-xl flex-col gap-4'}, React.createElement(OrganizationIdentity), React.createElement(OrganizationSettings), React.createElement(BotProfileAvatarCard, {bot, activeState:'idle', mascotMotion:null, onPatch: patch => setBot(b => ({...b,...patch}))}))); } root.render(React.createElement(Fixture)); } else root.render(React.createElement(StoreProvider, null, React.createElement('main',{className:'mx-auto flex max-w-xl flex-col gap-4'},React.createElement(OrganizationSettings))));`; },
       configureServer(server) { server.middlewares.use((req, res, next) => {
         if (req.url?.split("?")[0] !== "/__organization.html") return next();
         void server.transformIndexHtml(req.url, '<html><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Isolated Organisation Settings</title></head><body class="bg-app p-4"><div id="root"></div><script type="module" src="/@id/virtual:organization-fixture"></script></body></html>')

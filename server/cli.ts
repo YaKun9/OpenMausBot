@@ -60,6 +60,7 @@ import {
   guardianEntry,
   startTunnel,
   tunnelAccess,
+  tunnelAccountProblem,
   type CompanionOriginEndpoint,
   type ManagedTunnelAccess,
   type RunningTunnel,
@@ -502,12 +503,9 @@ export async function runAccess(options: CliOptions, io: CliIo = defaultIo()): P
 export async function runLogin(options: CliOptions, io: CliIo = defaultIo()): Promise<number> {
   const account = createTunnelAccount({ dataDir: options.dataDir, version: reportableServerVersion(), relayOnly: options.relay === true });
   if (fleetCredential()) io.log(`note: ${FLEET_CREDENTIAL_ENV} is set, so serve --tunnel will use that credential rather than this account`);
-  if (account.credentials.status === "unavailable") {
-    io.error(`${account.credentials.file} exists but could not be read; fix or remove it, then try again`);
-    return 1;
-  }
-  if (!account.controlPlane) {
-    io.error("OMB_CONTROL_PLANE_URL is set but is not an https address");
+  const problem = tunnelAccountProblem(account);
+  if (problem) {
+    io.error(problem);
     return 1;
   }
   const existing = describeTunnelAccount(account.credentials.read());
@@ -640,7 +638,8 @@ async function planTunnel(options: CliOptions, log: (line: string) => void, reco
     }
   } else {
     account = createTunnelAccount({ dataDir: options.dataDir, version: reportableServerVersion(), recovery, log: (line) => log(`tunnel: ${line}`) });
-    if (account.credentials.status === "unavailable") return fail(`${account.credentials.file} exists but could not be read; fix or remove it`);
+    const problem = tunnelAccountProblem(account);
+    if (problem) return fail(problem);
     if (!describeTunnelAccount(account.credentials.read()).email) {
       return fail(`no account on this machine yet: run ${cliCommand("account login")} first, then ${cliCommand("serve --tunnel")}`);
     }

@@ -3856,7 +3856,7 @@
   "remote.client.server.invalidLink": "Wklej pełny link HTTPS do parowania serwera, np. https://bots.example.com/pair#code=XXXX-XXXX-XXXX. Kod znajduje się po #, a nie w zapytaniu URL.",
   "remote.client.server.switchNote": "Potwierdź adres, a następnie dokończ parowanie na stronie serwera. Później użyj menu Serwer, aby wrócić do tego komputera.",
   "remote.client.companion.option": "Aplikacja towarzysząca",
-  "remote.client.companion.hintDevices": "W innej aplikacji na komputer otwórz Ustawienia → Urządzenia i utwórz sześciocyfrowy kod towarzyszący. Użyj jej zarządzanego adresu HTTPS {app} lub pełnej nazwy Tailscale kończącej się na .ts.net. W przypadku własnego serwera lub domeny niestandardowej wybierz Własny serwer w zainstalowanej aplikacji na tym komputerze.",
+  "remote.client.companion.hintDevices": "W innej aplikacji na komputer otwórz Ustawienia → Urządzenia i utwórz sześciocyfrowy kod towarzyszący. Użyj jej pełnej nazwy Tailscale kończącej się na .ts.net. W przypadku własnego serwera lub domeny niestandardowej wybierz Własny serwer w zainstalowanej aplikacji na tym komputerze.",
   "remote.client.companion.address": "Adres aplikacji towarzyszącej",
   "remote.client.companion.code": "Sześciocyfrowy kod aplikacji towarzyszącej",
   "vm.state.notManaged": "Niezarządzana",

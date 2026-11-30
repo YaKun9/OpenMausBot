@@ -55,7 +55,7 @@ function viewOf(): HomeView {
   return { screen: "offline" };
 }
 const view = viewOf();
-const bridge = { state: async () => view, onState: () => () => {}, retry: async () => view, signIn: async () => {}, repair: async () => {} } as unknown as HomeBridge;
+const bridge = { state: async () => view, onState: () => () => {}, retry: async () => view } as unknown as HomeBridge;
 Object.assign(window, { ogb: { home: { ...bridge, operation: async () => operation } } });
 
 function Gallery() {
@@ -68,7 +68,7 @@ function Gallery() {
       {stateName === "chat-not-sent" && <div className="pb-6"><ChatErrorBanner message="TypeError: Failed to fetch" onDismiss={() => {}} /></div>}
     </div>;
   }
-  return <HomeScreen bridge={bridge} manage={async () => {}} />;
+  return <HomeScreen bridge={bridge} />;
 }
 
 createRoot(document.getElementById("root")!).render(<StrictMode><Gallery /></StrictMode>);

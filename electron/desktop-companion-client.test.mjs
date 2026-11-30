@@ -6,8 +6,6 @@ import os from "node:os";
 import path from "node:path";
 import {
   DESKTOP_COMPANION_FIELD,
-  MANAGED_COMPANION_HOST_SUFFIXES,
-  NEXT_MANAGED_COMPANION_HOST_SUFFIX,
   desktopCompanionAccess,
   desktopCompanionRendererArguments,
   desktopCompanionProxyTarget,
@@ -53,25 +51,12 @@ describe("desktop companion endpoint", () => {
     ]);
   });
 
-  it("accepts managed HTTPS and cleartext only for Tailscale MagicDNS", () => {
+  it("accepts only the Tailscale MagicDNS route for a legacy desktop device", () => {
     expect(normalizeTailscaleCompanionEndpoint("host.example-tailnet.ts.net")).toBe(
       "http://host.example-tailnet.ts.net:8810",
     );
     expect(normalizeTailscaleCompanionEndpoint("http://HOST.example-tailnet.ts.net:9910/")).toBe(
       "http://host.example-tailnet.ts.net:9910",
-    );
-    expect(normalizeDesktopCompanionEndpoint(`https://${LABEL}.openmausbot.com`)).toBe(
-      `https://${LABEL}.openmausbot.com`,
-    );
-    expect(normalizeDesktopCompanionEndpoint(`${LABEL}.openmausbot.com`)).toBe(
-      `https://${LABEL}.openmausbot.com`,
-    );
-    // The control plane's second Cloudflare account gives addresses here.
-    expect(normalizeDesktopCompanionEndpoint(`https://${LABEL}.mausbot.si`)).toBe(
-      `https://${LABEL}.mausbot.si`,
-    );
-    expect(normalizeDesktopCompanionEndpoint(` ${LABEL.toUpperCase()}.Mausbot.SI/ `)).toBe(
-      `https://${LABEL}.mausbot.si`,
     );
     for (const endpoint of [
       "https://unrelated.example.com",
@@ -106,45 +91,15 @@ describe("desktop companion endpoint", () => {
     }
   });
 
-  it("accepts one c-<32 hex> label under each listed domain, and only those", () => {
-    // The third domain is a one-line change; until the owner names it, nothing new is accepted.
-    expect(NEXT_MANAGED_COMPANION_HOST_SUFFIX).toBe("");
-    expect(MANAGED_COMPANION_HOST_SUFFIXES).toEqual(["openmausbot.com", "mausbot.si"]);
-    expect(Object.isFrozen(MANAGED_COMPANION_HOST_SUFFIXES)).toBe(true);
-    for (const suffix of MANAGED_COMPANION_HOST_SUFFIXES) {
-      expect(suffix).toMatch(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/);
-      expect(normalizeDesktopCompanionEndpoint(`https://${LABEL}.${suffix}`)).toBe(`https://${LABEL}.${suffix}`);
-      expect(normalizeDesktopCompanionEndpoint(`${LABEL.toUpperCase().replace("C-", "c-")}.${suffix}`))
-        .toBe(`https://${LABEL}.${suffix}`);
-      for (const near of [
-        `https://${LABEL}.${suffix}.`,
-        `https://${LABEL}.x${suffix}`,
-        `https://${LABEL}.sub.${suffix}`,
-        `https://${LABEL.slice(0, -1)}g.${suffix}`,
-        `https://${LABEL}.${suffix}.example.net`,
-        `https://c-.${suffix}`,
-      ]) {
-        expect(normalizeDesktopCompanionEndpoint(near), near).toBe("");
-      }
-    }
-    for (const unlisted of ["example.net", "openmausbot.net", "mausbot.com", "si", "com", ""]) {
-      expect(normalizeDesktopCompanionEndpoint(`https://${LABEL}.${unlisted}`), unlisted).toBe("");
+  it("rejects retired hosted endpoints in encrypted device credentials", () => {
+    for (const suffix of ["openmausbot.com", "mausbot.si"]) {
+      const hosted = { ...access, endpoint: `https://${LABEL}.${suffix}` };
+      expect(desktopCompanionAccess({ [DESKTOP_COMPANION_FIELD]: hosted })).toBeNull();
+      expect(() => withDesktopCompanionAccess({}, hosted)).toThrow("invalid device credential");
     }
   });
 
   it("validates, adds, and removes the encrypted credential document field", () => {
-    const hostedAccess = { ...access, endpoint: `https://${LABEL}.openmausbot.com` };
-    expect(desktopCompanionAccess({ [DESKTOP_COMPANION_FIELD]: hostedAccess })).toEqual(
-      hostedAccess,
-    );
-    const secondDomain = { ...access, endpoint: `https://${LABEL}.mausbot.si` };
-    expect(desktopCompanionAccess({ [DESKTOP_COMPANION_FIELD]: secondDomain })).toEqual(
-      secondDomain,
-    );
-    expect(
-      desktopCompanionAccess({ [DESKTOP_COMPANION_FIELD]: { ...access, endpoint: "https://app.mausbot.si" } }),
-    ).toBeNull();
-
     expect(desktopCompanionAccess({ [DESKTOP_COMPANION_FIELD]: access })).toEqual(access);
     expect(desktopCompanionAccess({ [DESKTOP_COMPANION_FIELD]: { ...access, token: "bad" } })).toBeNull();
     expect(withDesktopCompanionAccess({ existing: true }, access)).toEqual({
@@ -178,6 +133,7 @@ describe("desktop companion pairing", () => {
     const [url, options] = fetchImpl.mock.calls[0];
     expect(url).toBe("http://host.example-tailnet.ts.net:8810/api/pair");
     expect(options.headers).toEqual({ "content-type": "application/json" });
+    expect(options.redirect).toBe("error");
     expect(JSON.parse(options.body)).toEqual({
       code: "123456",
       deviceName: "Laptop",
@@ -185,49 +141,13 @@ describe("desktop companion pairing", () => {
     });
   });
 
-  it("pairs through a managed HTTPS companion address", async () => {
-    const fetchImpl = vi.fn(async () =>
-      new Response(JSON.stringify({ token, device: { id: deviceId }, serverName: "Office computer" }), {
-        status: 201,
-        headers: { "content-type": "application/json" },
-      }),
-    );
-    const paired = await pairDesktopCompanion({
-      endpoint: `https://${LABEL}.openmausbot.com`,
-      code: "654321",
-      deviceName: "Desktop client",
-      requestId: "request-https-01",
-      fetchImpl,
-    });
-    expect(paired).toEqual({ ...access, endpoint: `https://${LABEL}.openmausbot.com` });
-    expect(fetchImpl).toHaveBeenCalledWith(
-      `https://${LABEL}.openmausbot.com/api/pair`,
-      expect.objectContaining({ method: "POST" }),
-    );
-
-    const secondDomain = await pairDesktopCompanion({
-      endpoint: `${LABEL}.mausbot.si`,
-      code: "654321",
-      deviceName: "Desktop client",
-      requestId: "request-https-02",
-      fetchImpl,
-    });
-    expect(secondDomain).toEqual({ ...access, endpoint: `https://${LABEL}.mausbot.si` });
-    expect(fetchImpl).toHaveBeenLastCalledWith(
-      `https://${LABEL}.mausbot.si/api/pair`,
-      expect.objectContaining({ method: "POST" }),
-    );
-
-    await expect(
-      pairDesktopCompanion({
-        endpoint: "https://app.mausbot.si",
-        code: "654321",
-        deviceName: "Desktop client",
-        requestId: "request-https-03",
-        fetchImpl,
-      }),
-    ).rejects.toThrow("OpenMausBot HTTPS companion address");
-    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  it("does not send pairing codes to the retired managed HTTPS endpoints", async () => {
+    const fetchImpl = vi.fn();
+    for (const endpoint of [`https://${LABEL}.openmausbot.com`, `${LABEL}.mausbot.si`]) {
+      await expect(pairDesktopCompanion({ endpoint, code: "654321", deviceName: "Desktop client", fetchImpl }))
+        .rejects.toThrow("Tailscale name");
+    }
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it("rejects bad codes and surfaces a sidecar error without returning secrets", async () => {

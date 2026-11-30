@@ -5187,7 +5187,7 @@
   "remote.client.server.invalidLink": "Incolla un link HTTPS completo di abbinamento del server, ad esempio https://bots.example.com/pair#code=XXXX-XXXX-XXXX. Il codice va dopo #, non nella query dell'URL.",
   "remote.client.server.switchNote": "Conferma l'indirizzo, poi completa l'abbinamento nella pagina del server. Usa il menu Server per tornare a questo computer più tardi.",
   "remote.client.companion.option": "Desktop complementare",
-  "remote.client.companion.hintDevices": "Nell'altra app desktop, apri Impostazioni → Dispositivi e crea un codice complementare di sei cifre. Usa il suo indirizzo HTTPS {app} gestito oppure il nome Tailscale completo che termina con .ts.net. Per un server autogestito o un dominio personalizzato, scegli Server autogestito nell'app installata di questo computer.",
+  "remote.client.companion.hintDevices": "Nell'altra app desktop, apri Impostazioni → Dispositivi e crea un codice complementare di sei cifre. Usa il suo nome Tailscale completo che termina con .ts.net. Per un server autogestito o un dominio personalizzato, scegli Server autogestito nell'app installata di questo computer.",
   "remote.client.companion.address": "Indirizzo complementare",
   "remote.client.companion.code": "Codice complementare di sei cifre",
   "vm.state.notManaged": "Non gestita",

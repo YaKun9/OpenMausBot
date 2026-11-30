@@ -15,7 +15,7 @@ import { settleInterfaceMode } from "./lib/new-look";
 import { BrowserSignInPage } from "./pair/BrowserSignInPage";
 import { PairPage, TeamLeftPage } from "./pair/PairPage";
 import { TEAM_LEFT_REFUSAL } from "../shared/cloud-hints";
-import { HomeScreen, SignedOutAtHome } from "./components/HomeScreen";
+import { HomeScreen } from "./components/HomeScreen";
 import { PageBoundary } from "./components/PageBoundary";
 import { endedBeforeReload, forgetEndedSession } from "./lib/session-ended";
 import { signInGateShown } from "./lib/sign-in-gate";
@@ -45,7 +45,7 @@ const teamName = () => serverFetch("/.well-known/openmausbot/environment").then(
 
 async function chooseRoot(): Promise<React.ReactNode> {
   const home = window.ogb?.home;
-  if (location.pathname === "/home" && home) return <HomeScreen bridge={home} manage={window.ogb?.cloudPlan?.manage} />;
+  if (location.pathname === "/home" && home) return <HomeScreen bridge={home} />;
   if (location.pathname === "/pair") {
     const signIn = takeBrowserSignInFromLocation();
     if (signIn) {
@@ -63,8 +63,7 @@ async function chooseRoot(): Promise<React.ReactNode> {
       return <TeamLeftPage team={await teamName()} />;
     }
     signInGateShown(endedBeforeReload() ? "session_ended" : "signed_out");
-    const pair = <PairPage initialCode={null} reason={endedBeforeReload() ? t("pair.sessionEnded") : session.error} />;
-    return home ? <SignedOutAtHome bridge={home} fallback={pair} /> : pair;
+    return <PairPage initialCode={null} reason={endedBeforeReload() ? t("pair.sessionEnded") : session.error} />;
   }
   forgetEndedSession();
   if (session.kind === "session") rememberTeamSignIn(session.teamSignIn);
