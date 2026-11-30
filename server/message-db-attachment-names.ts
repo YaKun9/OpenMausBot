@@ -38,6 +38,8 @@ export interface AttachmentNameIndex {
   threadsDeleted(threadIds: readonly string[]): void;
   /** The threads whose messages name `name`, a stored upload name; builds the index first. */
   threadsFor(name: string): string[];
+  /** Whether any message besides the named one refers to this stored upload. */
+  referencedOutside(name: string, threadId: string, messageId: string): boolean;
   /** Forgets everything; the next query rebuilds from the rows that are there then. */
   reset(): void;
   /** Builds so far. */
@@ -128,6 +130,13 @@ export function createAttachmentNameIndex(deps: { prepare: (sql: string) => Stat
     threadsFor(name) {
       if (!built) build();
       return [...(byName.get(name)?.keys() ?? [])];
+    },
+    referencedOutside(name, threadId, messageId) {
+      if (!built) build();
+      const threads = byName.get(name);
+      if (!threads) return false;
+      const messages = threads.get(threadId);
+      return threads.size > 1 || !messages || messages.size > 1 || !messages.has(messageId);
     },
     reset() {
       built = false;

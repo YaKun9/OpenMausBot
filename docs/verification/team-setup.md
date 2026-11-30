@@ -36,6 +36,17 @@ to coordinate and propose setup changes there. It cannot grant access to an
 already-existing unauthorized team. Names are limited to 60 characters and a
 Chief to 100 additional teams, matching persistence and owner settings.
 
+A Chief can set each bot’s avatar in that same call. Put `picturePath` in an
+operation’s `fields` for a PNG, JPEG, GIF or WebP file up to 5 MiB. Use a file
+in the Chief’s working folder or workspace, an image attached to this
+conversation, or the path returned by `generate_image` or `edit_image`
+in the current turn. The server checks the file and stores a copy. A built-in
+avatar uses `mascotBody` from `list_team_setup.mascotBodies` and an optional
+`mascotBodyColor` in `#rrggbb` format. An update can change just the avatar.
+For example, ask “Give Mira the owl image I attached, make Patch a blue star,
+and keep Quill’s avatar.” The fixture exercises creating different avatars,
+bulk changes, Undo and a rejected picture in a mixed batch.
+
 After approval, try:
 
 > Move Patch to Growth and change its default model to a suitable model from

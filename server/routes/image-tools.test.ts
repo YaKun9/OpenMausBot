@@ -35,7 +35,11 @@ function deps(overrides: { cfg?: Parameters<typeof generateImageForTurn>[1]["cfg
       turn: overrides.noTurn ? null : {
         key: "thread:turn",
         parked: () => (overrides.parked ?? 0) + attached.length,
-        attach: (image: GeneratedImage) => { if (live) attached.push(image); return live; },
+        attach: (image: GeneratedImage) => {
+          if (!live) return null;
+          attached.push(image);
+          return `/attachments/picture-${attached.length}.png`;
+        },
       },
     },
   };
@@ -46,6 +50,7 @@ describe("generate_image for a turn", () => {
     const { deps: d, attached } = deps();
     const result = await generateImageForTurn({ prompt: "a navy owl" }, d);
     expect(result).toEqual({ status: 201, body: { text: expect.stringContaining("OpenAI (gpt-image-2)") } });
+    expect(result.body).toEqual({ text: expect.stringContaining('Picture path: "/attachments/picture-1.png"') });
     expect(attached).toEqual([{ bytes: PNG, mime: "image/png" }]);
   });
 
@@ -180,7 +185,11 @@ describe("the generate_image route", () => {
       liveTurn: (threadId) => live.get(threadId),
       key: (threadId, turnId) => `${threadId}:${turnId}`,
       images: (key) => parked.get(key)?.length ?? 0,
-      park: (key, image) => { parked.set(key, [...parked.get(key) ?? [], image]); },
+      park: (key, image) => {
+        const images = [...parked.get(key) ?? [], image];
+        parked.set(key, images);
+        return `/attachments/${key}-${images.length}.png`;
+      },
     });
     const res = new ServerResponse(new IncomingMessage(new Socket()));
     const call = async () => {
@@ -210,7 +219,7 @@ describe("the generate_image route", () => {
     release();
     expect(await pending).toEqual({ status: 409, body: { error: IMAGE_MESSAGES.noTurn } });
     expect([...r.parked.values()].flat()).toEqual([]);
-    expect((await r.call()).status).toBe(201);
+    expect(await r.call()).toEqual({ status: 201, body: { text: expect.stringContaining('Picture path: "/attachments/thread:turn-2-1.png"') } });
     expect(r.parked.get("thread:turn-2")).toHaveLength(1);
   });
 
@@ -234,7 +243,7 @@ describe("the generate_image route", () => {
   });
 
   it("leaves other requests to the next route", async () => {
-    const routes = createImageToolRoutes({ config: () => CFG, dataDir: scratch(), liveTurn: () => "turn", key: (a, b) => a + b, images: () => 0, park: () => {} });
+    const routes = createImageToolRoutes({ config: () => CFG, dataDir: scratch(), liveTurn: () => "turn", key: (a, b) => a + b, images: () => 0, park: () => { throw new Error("unexpected image"); } });
     const answered = vi.fn<(res: ServerResponse, status: number, body: unknown) => void>();
     const res = new ServerResponse(new IncomingMessage(new Socket()));
     const out = await routes.internal({ method: "POST", path: "/api/internal/voice-note", res, json: answered, readBody: async () => ({}), folders: async () => ({ roots: [], vmWorkspace: null }), threadId: "t", requireActive: () => {}, personTurn: true });

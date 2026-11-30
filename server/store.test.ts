@@ -2885,7 +2885,9 @@ describe("soul", () => {
     const name = "T".repeat(60);
     const request: TeamSetupRequest = { version: 1, requestId: "setup-reload", botId: chief.id, threadId: chief.threadId,
       reason: "Requested", createdAt: 1, requesterRevision: "fixture", newTeams: [name], operations: [
-        { action: "update", botId: bot.id, fields: { section: name, modelSelection: { instanceId: "codex", model: "fixture" } } },
+        { action: "update", botId: bot.id, fields: { section: name, modelSelection: { instanceId: "codex", model: "fixture" }, mascotBody: "star", mascotBodyColor: "#abcdef", avatarCrop: "mascot" } },
+        { action: "create", botId: "analyst", threadId: "analyst-thread", fields: { name: "Analyst", modelSelection: selection(),
+          avatarUrl: "/api/attachments/analyst.png", avatarCrop: "circle", avatarZoom: 1, avatarFocusX: 0.5, avatarFocusY: 0.5 } },
       ] };
     const original = structuredClone(store.bots);
     const save = vi.spyOn(store as unknown as { saveBots(bots: BotRecord[]): void }, "saveBots")
@@ -2899,6 +2901,8 @@ describe("soul", () => {
     expect(reloaded.bot(chief.id)?.managedSections).toContain(name);
     expect(reloaded.bot(chief.id)?.lastTeamSetupReceipt?.requestId).toBe(request.requestId);
     expect(reloaded.bot(bot.id)).toMatchObject({ section: name, modelSelection: { instanceId: "codex", model: "fixture" } });
+    expect(reloaded.bot(bot.id)).toMatchObject({ mascotBody: "star", mascotBodyColor: "#abcdef", avatarCrop: "mascot" });
+    expect(reloaded.bot("analyst")).toMatchObject({ avatarUrl: "/api/attachments/analyst.png", avatarCrop: "circle" });
     expect(reloaded.bot(bot.id)?.tasks?.[0]).toMatchObject({ approvalMode: "ask", autoApprove: false, alwaysAllow: [] });
     expect(reloaded.bot(bot.id)?.tasks?.[0].modelSelection).toBeUndefined();
     expect(reloaded.projectBotForTask(bot.id, bot.threadId)?.modelSelection).toEqual({ instanceId: "codex", model: "fixture" });

@@ -1,10 +1,19 @@
 import type { ModelSelection } from "./wire.ts";
+import type { BotAvatarCrop } from "./bot-avatar.ts";
+import type { BotBodyId } from "./bot-body.ts";
 
 export interface TeamSetupFields {
   name?: string;
   title?: string;
   description?: string;
   soul?: string;
+  avatarUrl?: string;
+  avatarCrop?: BotAvatarCrop;
+  avatarZoom?: number;
+  avatarFocusX?: number;
+  avatarFocusY?: number;
+  mascotBody?: BotBodyId;
+  mascotBodyColor?: string | null;
   /** Create only: the folder the new bot's tools work in. "" = private workspace. */
   cwd?: string;
   section?: string;
@@ -39,6 +48,8 @@ export interface TeamSetupRequest {
   createdAt: number;
   requesterRevision: string;
   operations: TeamSetupOperation[];
+  /** Avatar copies made for this pending review and eligible for cleanup after denial or a failed apply. */
+  copiedPictures?: string[];
   newTeams: string[];
   deletion?: { botId: string; name: string; expectedRevision: string };
   result?: TeamSetupResult;
@@ -53,6 +64,8 @@ export interface TeamSetupUndo {
   created: string[];
   before: Array<{ botId: string; fields: TeamSetupFields; managedSections?: string[] | null }>;
   revisions: Record<string, string>;
+  /** Pins the appearance of bots created or restyled by this setup. */
+  avatarRevisions?: Record<string, string>;
 }
 
 /** A new bot gets no cloud computer until the person writes in its chat, unless it is set to work on one (it then starts one on its first turn), uses a VPS or the team's computer. */

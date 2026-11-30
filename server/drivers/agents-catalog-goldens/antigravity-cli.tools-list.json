@@ -712,6 +712,16 @@
                     "title": {
                       "type": "string"
                     },
+                    "picturePath": {
+                      "type": "string"
+                    },
+                    "mascotBody": {
+                      "type": "string"
+                    },
+                    "mascotBodyColor": {
+                      "type": "string",
+                      "pattern": "^#[0-9a-fA-F]{6}$"
+                    },
                     "chiefOfStaff": {
                       "type": "boolean"
                     },

@@ -3,7 +3,9 @@ import { botOwner, chiefScope } from "../shared/bot-owner.ts";
 import { z } from "zod";
 import { soulDiffLines } from "../shared/line-diff.ts";
 import { newId, type ModelSelection } from "./contracts.ts";
-import { fitsOnOneLine, parseBotProfilePatch } from "./bot-profile.ts";
+import { fitsOnOneLine, parseBotProfilePatch, profilePatchSchema } from "./bot-profile.ts";
+import { AVATAR_FOCUS_CENTER, AVATAR_ZOOM_MIN, botAvatarProfile, botAvatarUrlSchema, clampAvatarFocus, clampAvatarZoom, mascotBodyColorSchema } from "../shared/bot-avatar.ts";
+import { botBodyId } from "../shared/bot-body.ts";
 import { profileSnapshot } from "./profile-revision.ts";
 import { recordProfileChange, type HistoryActor } from "./profile-versions.ts";
 import { validateBotCwd } from "./bot-cwd.ts";
@@ -17,12 +19,34 @@ import type { TeamSetupFields, TeamSetupOperation, TeamSetupRequest, TeamSetupRe
 
 const section = (value?: string) => value?.trim() || "";
 const teamName = z.string().trim().min(1).max(60).refine(fitsOnOneLine).refine((value) => redactSecretsInText(value) === value, "Team names cannot contain credentials");
-const FIELD_LABELS: Record<string, string> = { name: "Name", title: "Title", description: "Description", section: "Department", cwd: "Working folder" };
+const FIELD_LABELS: Record<string, string> = {
+  name: "Name", title: "Title", description: "Description", section: "Department", cwd: "Working folder",
+  avatarUrl: "Avatar picture", avatarCrop: "Avatar shape", mascotBody: "Mascot body", mascotBodyColor: "Mascot color",
+};
+function fieldText(key: string, value: unknown): string {
+  const text = String(value ?? "");
+  if (key === "section") return text || "General";
+  if (key === "avatarUrl") return text.replace(/^\/api\/attachments\//, "") || "none";
+  if (key === "avatarCrop") return text || "mascot";
+  if (key === "mascotBody" || key === "mascotBodyColor") return text || "default";
+  return text;
+}
 const modelSelectionText = (selection: ModelSelection) =>
   `${selection.instanceId}/${selection.model}${selection.variant ? ` (variant ${selection.variant})` : " (no variant)"}${selection.effort ? ` (effort ${selection.effort})` : ""}`;
 /** One setup may edit a whole department at once (a model switch, an added rule), but each new bot still needs a close review. */
 const MAX_SETUP_BOTS = 40;
 const MAX_NEW_BOTS = 8;
+const avatarShape = profilePatchSchema.pick({ avatarCrop: true, avatarZoom: true, avatarFocusX: true, avatarFocusY: true, mascotBody: true, mascotBodyColor: true }).extend({ avatarUrl: botAvatarUrlSchema.optional() }).shape;
+type AvatarKey = keyof typeof avatarShape;
+const avatarKeys = Object.keys(avatarShape) as AvatarKey[];
+const touchesAvatar = (fields: TeamSetupFields) => avatarKeys.some(key => fields[key] !== undefined);
+function avatarRevision(bot: BotRecord): string {
+  return createHash("sha256").update(JSON.stringify({
+    ...botAvatarProfile(bot), zoom: clampAvatarZoom(bot.avatarZoom), focusX: clampAvatarFocus(bot.avatarFocusX), focusY: clampAvatarFocus(bot.avatarFocusY),
+    body: botBodyId(bot.mascotBody), tint: bot.mascotBodyColor ?? null, color: bot.color,
+    face: bot.mascotFaceColor ?? null, material: bot.mascotMaterial ?? null, expression: bot.mascotExpression ?? null,
+  })).digest("hex");
+}
 const fieldsSchema = z.object({
   chiefOfStaff: z.boolean().optional(),
   name: z.string().optional(), title: z.string().optional(), description: z.string().optional(), soul: z.string().optional(),
@@ -31,29 +55,49 @@ const fieldsSchema = z.object({
   section: z.string().trim().max(60).refine(fitsOnOneLine).refine((value) => redactSecretsInText(value) === value, "Team names cannot contain credentials").optional(),
   modelSelection: z.object({ instanceId: z.string().trim().min(1), model: z.string().trim().min(1), effort: z.string().optional(), variant: z.string().optional() }).strict().optional(),
   mcpServers: z.array(z.string()).max(MAX_MCP_SERVERS, `Select at most ${MAX_MCP_SERVERS} MCP servers.`).optional(),
+  ...avatarShape,
 }).strict();
 /** The card says which execution permission a plan changes when it changes a bot's MCP servers. */
 const touchesMcp = (request: TeamSetupRequest) => request.operations.some((operation) => operation.fields.mcpServers !== undefined);
-const planSchema = z.object({
-  reason: z.string().trim().min(1).max(500),
-  newTeams: z.array(teamName).max(8).default([]),
-  operations: z.array(z.discriminatedUnion("action", [
-    z.object({ action: z.literal("create"), key: z.string().trim().min(1).max(80), fields: fieldsSchema }).strict(),
-    z.object({ action: z.literal("update"), botId: z.string().min(1).max(128), fields: fieldsSchema }).strict(),
-  ])).min(1).max(MAX_SETUP_BOTS, `Review at most ${MAX_SETUP_BOTS} bots in one setup`),
-}).strict();
+function teamPlanSchema<F extends z.ZodObject>(fields: F) {
+  return z.object({
+    reason: z.string().trim().min(1).max(500),
+    newTeams: z.array(teamName).max(8).default([]),
+    operations: z.array(z.discriminatedUnion("action", [
+      z.object({ action: z.literal("create"), key: z.string().trim().min(1).max(80), fields }).strict(),
+      z.object({ action: z.literal("update"), botId: z.string().min(1).max(128), fields }).strict(),
+    ])).min(1).max(MAX_SETUP_BOTS, `Review at most ${MAX_SETUP_BOTS} bots in one setup`),
+  }).strict();
+}
 
-function takenKeys(path: readonly PropertyKey[]): string {
+const planSchema = teamPlanSchema(fieldsSchema);
+const toolFields = fieldsSchema.omit({ avatarUrl: true, avatarCrop: true, avatarZoom: true, avatarFocusX: true, avatarFocusY: true })
+  .extend({ picturePath: z.string().trim().min(1).max(8192).optional(), mascotBodyColor: mascotBodyColorSchema.optional() });
+const toolPlan = teamPlanSchema(toolFields);
+
+function parseSetupPlan(input: unknown) {
+  const result = planSchema.safeParse(input);
+  if (!result.success) throw new TeamSetupError(planProblem(result.error));
+  return result.data;
+}
+
+export function parseTeamSetupToolPlan(input: unknown) {
+  const result = toolPlan.safeParse(input);
+  if (!result.success) throw new TeamSetupError(planProblem(result.error, toolFields.shape));
+  return result.data;
+}
+
+function takenKeys(path: readonly PropertyKey[], fields: object): string {
   const last = path.at(-1);
-  if (last === "fields") return Object.keys(fieldsSchema.shape).join(", ");
+  if (last === "fields") return Object.keys(fields).join(", ");
   if (last === "modelSelection") return "instanceId, model, effort, variant";
   return path.length ? "action, key (create) or botId (update), fields" : Object.keys(planSchema.shape).join(", ");
 }
 
-function planProblem(error: z.ZodError): string {
+function planProblem(error: z.ZodError, fields: object = fieldsSchema.shape): string {
   const issue = error.issues[0];
   if (issue?.code !== "unrecognized_keys") return issue?.message ?? "Invalid team setup";
-  return `${issue.path.length ? `${issue.path.map(String).join(".")}: ` : ""}${issue.message}. It takes ${takenKeys(issue.path)}.`;
+  return `${issue.path.length ? `${issue.path.map(String).join(".")}: ` : ""}${issue.message}. It takes ${takenKeys(issue.path, fields)}.`;
 }
 
 export class TeamSetupError extends Error {
@@ -83,6 +127,7 @@ export function teamSetupRevision(bot: BotRecord, fields?: TeamSetupFields): str
   if (fields.modelSelection !== undefined) scope.modelSelection = bot.modelSelection;
   if (fields.chiefOfStaff !== undefined) scope.chiefOfStaff = Boolean(bot.chiefOfStaff);
   if (fields.mcpServers !== undefined) scope.mcpServers = bot.mcpServers ?? null;
+  if (touchesAvatar(fields)) scope.avatar = avatarRevision(bot);
   return createHash("sha256").update(JSON.stringify(scope)).digest("hex");
 }
 
@@ -102,6 +147,8 @@ interface Options {
   hasTeamAuthority(from: BotRecord, target?: string): boolean;
   canPersist(botId: string, threadId: string): { ok: true } | { ok: false; status: number; error: string };
   validateModel(selection: ModelSelection, current?: BotRecord): string | null;
+  storedAvatarExists(avatarUrl: string): boolean;
+  releaseUnappliedPictures(urls: readonly string[], threadId: string, messageId: string): void;
   targetBusy(botId: string, sourceThreadId?: string): boolean;
   /** The approval level the saved New bot defaults give a new bot, if they set one this setup may use. */
   newBotApproval?(): NewBotApproval | undefined;
@@ -145,10 +192,24 @@ export class TeamSetupRequestService {
 
   private fields(input: z.infer<typeof fieldsSchema>, current?: BotRecord): TeamSetupFields {
     const { section: targetSection, modelSelection, chiefOfStaff, cwd: rawCwd, mcpServers, ...profile } = input;
-    const safe = Object.fromEntries(Object.entries(profile).map(([key, value]) => [key, redactSecretsInText(value!)]));
-    const parsed = parseBotProfilePatch(safe, true);
+    for (const key of ["name", "title", "description", "soul"] as const) {
+      if (profile[key] !== undefined) profile[key] = redactSecretsInText(profile[key]);
+    }
+    const parsed = parseBotProfilePatch(profile, true);
     if (!parsed.ok) throw new TeamSetupError(parsed.error);
-    const result: TeamSetupFields = { ...parsed.patch };
+    const result: TeamSetupFields = { ...profile };
+    const mascot = profile.mascotBody !== undefined || profile.mascotBodyColor !== undefined;
+    if (profile.avatarUrl !== undefined) {
+      if (mascot) throw new TeamSetupError("Choose either a picture or a built-in avatar for each bot.");
+      if (!this.options.storedAvatarExists(profile.avatarUrl)) throw new TeamSetupError("The avatar picture is no longer stored.");
+      const crop = current?.avatarCrop;
+      result.avatarCrop = crop && crop !== "mascot" ? crop : "circle";
+      result.avatarZoom = AVATAR_ZOOM_MIN;
+      result.avatarFocusX = AVATAR_FOCUS_CENTER;
+      result.avatarFocusY = AVATAR_FOCUS_CENTER;
+    } else if (mascot) {
+      result.avatarCrop = "mascot";
+    }
     if (targetSection !== undefined) result.section = targetSection;
     if (chiefOfStaff !== undefined) result.chiefOfStaff = chiefOfStaff;
     if (rawCwd !== undefined) {
@@ -233,12 +294,10 @@ export class TeamSetupRequestService {
     }
   }
 
-  private prepare(args: SetupArgs) {
-    const parsed = planSchema.safeParse(args.plan);
-    if (!parsed.success) throw new TeamSetupError(planProblem(parsed.error));
+  private prepare(args: SetupArgs, plan: z.infer<typeof planSchema>) {
     const chief = this.chief(args.botId);
-    const combined = new Map<string, typeof parsed.data.operations[number]>();
-    for (const operation of parsed.data.operations) {
+    const combined = new Map<string, typeof plan.operations[number]>();
+    for (const operation of plan.operations) {
       const key = operation.action === "create" ? `create:${operation.key}` : `update:${operation.botId}`;
       const previous = combined.get(key);
       if (operation.fields.soul !== undefined && operation.fields.soulAppend !== undefined) throw new TeamSetupError("Use either soul or soulAppend for a bot, not both");
@@ -274,8 +333,8 @@ export class TeamSetupRequestService {
     const requesterScope: TeamSetupFields = {};
     for (const operation of operations) if (operation.botId === chief.id) Object.assign(requesterScope, operation.fields);
     const request: TeamSetupRequest = { version: 1, requestId: newId(), botId: args.botId, threadId: args.threadId,
-      reason: redactSecretsInText(parsed.data.reason), createdAt: Date.now(), requesterRevision: teamSetupRevision(chief, requesterScope),
-      newTeams: [...new Set(parsed.data.newTeams)], operations };
+      reason: redactSecretsInText(plan.reason), createdAt: Date.now(), requesterRevision: teamSetupRevision(chief, requesterScope),
+      newTeams: [...new Set(plan.newTeams)], operations };
     this.validate(request, false);
     return request;
   }
@@ -292,13 +351,18 @@ export class TeamSetupRequestService {
     return request;
   }
 
-  propose(args: SetupArgs) { return this.card(this.prepare(args), args.from); }
+  propose(args: SetupArgs) { return this.card(this.prepare(args, parseSetupPlan(args.plan)), args.from); }
   proposeDeletion(args: DeletionArgs) { return this.card(this.prepareDeletion(args), args.from); }
 
   async submit(args: SetupArgs & SubmitAuthority) {
+    return this.submitPlan({ ...args, plan: parseSetupPlan(args.plan) });
+  }
+
+  async submitPlan(args: Omit<SetupArgs, "plan"> & SubmitAuthority & { plan: z.infer<typeof planSchema>; copiedPictures?: string[] }) {
+    const request = this.prepare(args, args.plan);
     const grant = this.options.autoApply?.(args.botId, args.threadId) ?? null;
-    if (grant) return { ...await this.applyImmediately(this.prepare(args), args.from, args.canCommit), appliedBy: grant };
-    return { ...this.propose(args), applied: false, state: "pending" as const };
+    if (grant) return { ...await this.applyImmediately(request, args.from, args.canCommit), appliedBy: grant };
+    return { ...this.card(args.copiedPictures?.length ? { ...request, copiedPictures: args.copiedPictures } : request, args.from), applied: false, state: "pending" as const };
   }
 
   async submitDeletion(args: DeletionArgs & SubmitAuthority) {
@@ -323,6 +387,7 @@ export class TeamSetupRequestService {
       const current = this.options.store.bot(operation.botId);
       lines.push(`\n${operation.action === "create" ? "Create" : "Update"} @${operation.fields.name ?? current?.name} (${operation.action === "create" ? "new bot" : operation.botId})`);
       for (const [key, value] of Object.entries(operation.fields)) {
+        if (key === "avatarZoom" || key === "avatarFocusX" || key === "avatarFocusY") continue;
         if (key === "chiefOfStaff") {
           lines.push(`Chief of Staff: ${current?.chiefOfStaff ? "Yes" : "No"} → ${value ? "Yes" : "No"}.${value ? " May coordinate and configure bots in this department." : " Access to additional departments is removed."}`);
           continue;
@@ -342,16 +407,15 @@ export class TeamSetupRequestService {
           const list = (names?: string[] | null) => names == null ? "every enabled server" : names.length ? names.join(", ") : "none";
           lines.push(`MCP servers it can use: ${current ? `${list(current.mcpServers)} → ` : ""}${list(value as string[])}`);
         } else {
-          const before = current ? (key === "section" ? current.section || "General" : String(current[key as keyof BotRecord] ?? "")) : undefined;
-          const after = key === "section" ? (value as string) || "General" : String(value);
-          lines.push(`${FIELD_LABELS[key] ?? key}: ${current ? `"${before}" → ` : ""}"${after}"`);
+          const before = current ? `"${fieldText(key, current[key as keyof BotRecord])}" → ` : "";
+          lines.push(`${FIELD_LABELS[key] ?? key}: ${before}"${fieldText(key, value)}"`);
         }
       }
     }
     if (!request.deletion) {
       lines.push("\nDefault models apply to groups and new threads. Every existing thread keeps its current model and permissions.");
       if (request.operations.some((operation) => operation.action === "create")) {
-        lines.push(`New bots stay owner-owned after creation: the same connected apps as @${chief.name}, the workspace's default access level, a private workspace by default, avatar untouched.`);
+        lines.push(`New bots stay owner-owned after creation: the same connected apps as @${chief.name}, the workspace's default access level, a private workspace by default.`);
       }
       lines.push(touchesMcp(request) ? "Other execution permissions are unchanged." : "Existing execution permissions are unchanged.");
     }
@@ -411,7 +475,7 @@ export class TeamSetupRequestService {
     const card = this.cardData(request, true);
     const before = request.deletion ? undefined : this.undoBefore(request);
     let result = await this.apply(request, true, canCommit);
-    const undo = before && result.state === "applied" && !result.error ? this.undoRecord(result, before) : undefined;
+    const undo = before && result.state === "applied" && !result.error ? this.undoRecord(request, result, before) : undefined;
     const title = result.state === "applied" ? (request.deletion ? `Deleted @${request.deletion.name}` : "Team setup applied") : "Team setup not applied";
     let messageId: string | undefined;
     try {
@@ -433,7 +497,9 @@ export class TeamSetupRequestService {
       if (!bot) continue;
       const fields: Record<string, unknown> = {};
       for (const key of Object.keys(operation.fields) as Array<keyof TeamSetupFields>) {
-        if (key !== "cwd") fields[key] = key === "section" ? section(bot.section) : key === "chiefOfStaff" ? Boolean(bot.chiefOfStaff) : structuredClone(bot[key]) ?? "";
+        if (Object.hasOwn(avatarShape, key)) {
+          if (bot[key] !== undefined) fields[key] = bot[key];
+        } else if (key !== "cwd") fields[key] = key === "section" ? section(bot.section) : key === "chiefOfStaff" ? Boolean(bot.chiefOfStaff) : structuredClone(bot[key]) ?? "";
       }
       const teams = operation.fields.chiefOfStaff !== undefined || (bot.id === request.botId && request.newTeams.length > 0);
       before.push({ botId: bot.id, fields, ...(teams ? { managedSections: bot.managedSections ? [...bot.managedSections] : null } : {}) });
@@ -445,14 +511,17 @@ export class TeamSetupRequestService {
     return before;
   }
 
-  private undoRecord(result: TeamSetupResult, before: TeamSetupUndo["before"]): TeamSetupUndo {
+  private undoRecord(request: TeamSetupRequest, result: TeamSetupResult, before: TeamSetupUndo["before"]): TeamSetupUndo {
     const created = result.bots.filter((bot) => bot.action === "created").map((bot) => bot.id);
     const revisions: Record<string, string> = {};
+    const avatarRevisions: Record<string, string> = {};
     for (const id of new Set([...created, ...before.map((entry) => entry.botId)])) {
       const bot = this.options.store.bot(id);
-      if (bot) revisions[id] = teamSetupRevision(bot);
+      if (!bot) continue;
+      revisions[id] = teamSetupRevision(bot);
+      if (created.includes(id) || request.operations.some(op => op.botId === id && touchesAvatar(op.fields))) avatarRevisions[id] = avatarRevision(bot);
     }
-    return { created, before, revisions };
+    return { created, before, revisions, avatarRevisions };
   }
 
   /** Reverses a setup that applied on its own; changes nothing once a bot it touched changed since or a new bot was used. */
@@ -465,24 +534,48 @@ export class TeamSetupRequestService {
     const cannot = (error: string, status = 409) => ({ claimed: true as const, state: "invalid" as const, error, status });
     if (!card.autoApplied || card.answered !== "allow" || !request.undo) return cannot("This change can't be undone here.");
     if (request.botId !== args.botId || request.threadId !== args.threadId) return cannot("This setup belongs to another conversation", 403);
-    const { created, before, revisions } = request.undo;
-    const changed = (ids: string[]) => ids.some((id) => {
+    const { created, before, revisions, avatarRevisions } = request.undo;
+    const remaining = new Set(Object.keys(revisions));
+    const changed = () => [...remaining].some((id) => {
       const bot = this.options.store.bot(id);
-      return !bot || teamSetupRevision(bot) !== revisions[id] || (created.includes(id) &&
+      return !bot || teamSetupRevision(bot) !== revisions[id] || (avatarRevisions?.[id] !== undefined && avatarRevision(bot) !== avatarRevisions[id]) || (created.includes(id) &&
         ((bot.tasks?.length ?? 1) > 1 || this.options.store.messagesFor(bot.threadId).some((line) => line.role === "user")));
     });
-    const ids = Object.keys(revisions);
-    if (changed(ids)) return { ...cannot(UNDO_STALE), stale: true };
-    if (ids.some((id) => this.options.targetBusy(id))) return cannot("Wait for the bots this setup changed to finish their work, then undo.");
+    const canRestore = () => {
+      if (changed()) return { ...cannot(UNDO_STALE), stale: true as const };
+      if (before.some(entry => entry.fields.avatarUrl && !this.options.storedAvatarExists(entry.fields.avatarUrl))) return cannot("The previous avatar picture is no longer stored.");
+      if ([...remaining].some(id => this.options.targetBusy(id))) return cannot("Wait for the bots this setup changed to finish their work, then undo.");
+      return null;
+    };
+    const blocked = canRestore();
+    if (blocked) return blocked;
     const refusal = created.map((id) => this.options.deletionRefusal(id)).find((reason) => reason !== null);
     if (refusal) return cannot(refusal);
     try {
-      for (const id of created) await this.options.deleteBot(id, () => { if (changed([id])) throw new TeamSetupError(UNDO_STALE, 409); });
-      const restore = before.filter((entry) => Object.keys(entry.fields).length);
+      for (const id of created) {
+        await this.options.deleteBot(id, () => {
+          const blocked = canRestore();
+          if (blocked) throw new TeamSetupError(blocked.error, blocked.status);
+        });
+        remaining.delete(id);
+      }
+      if (created.length) {
+        const blocked = canRestore();
+        if (blocked) return blocked;
+      }
+      const restore: TeamSetupOperation[] = [];
+      for (const entry of before) {
+        const fields = { ...entry.fields };
+        const applied = request.operations.find(op => op.botId === entry.botId)?.fields;
+        for (const key of avatarKeys) {
+          if (applied?.[key] !== undefined && !Object.hasOwn(fields, key)) fields[key] = undefined;
+        }
+        if (Object.keys(fields).length) restore.push({ action: "update", botId: entry.botId, fields });
+      }
       if (restore.length) {
         this.applySetup({ version: 1, requestId: newId(), botId: request.botId, threadId: request.threadId, reason: request.reason,
           createdAt: Date.now(), requesterRevision: request.requesterRevision, newTeams: [],
-          operations: restore.map((entry) => ({ action: "update", botId: entry.botId, fields: entry.fields })) }, "user", "revert");
+          operations: restore }, "user", "revert");
       }
       for (const entry of before) if (entry.managedSections !== undefined) this.options.store.patchBot(entry.botId, { managedSections: entry.managedSections ?? undefined });
     } catch (error) {
@@ -512,8 +605,11 @@ export class TeamSetupRequestService {
       else if (args.behavior === "deny") result = { state: "denied", bots: [], newTeams: [] };
       else result = await this.apply(request);
       const dead = result.state !== "applied" && result.state !== "denied";
-      this.options.store.patchMessage(args.threadId, message.id, { card: { ...card, ...(dead ? { expired: true, options: [] } : { answered: result.state === "applied" ? "allow" : "deny" }), held: result.error, teamSetupRequest: { ...request, result } } });
-      return { result, request: { ...request, result }, messageId: message.id, duplicate: false };
+      const { copiedPictures, ...plan } = request;
+      const decided = { ...plan, result };
+      const saved = this.options.store.patchMessage(args.threadId, message.id, { card: { ...card, ...(dead ? { expired: true, options: [] } : { answered: result.state === "applied" ? "allow" : "deny" }), held: result.error, teamSetupRequest: decided } });
+      if (saved && result.state !== "applied" && copiedPictures?.length) this.options.releaseUnappliedPictures(copiedPictures, args.threadId, message.id);
+      return { result, request: decided, messageId: message.id, duplicate: false };
     } finally { this.resolving.delete(request.requestId); }
   }
 }

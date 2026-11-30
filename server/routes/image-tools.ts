@@ -60,7 +60,7 @@ async function readEditImage(file: string, folders: BotFolders): Promise<ImageIn
 export interface ImageTurn {
   key: string;
   parked: () => number;
-  attach: (image: GeneratedImage) => boolean;
+  attach: (image: GeneratedImage) => string | null;
 }
 
 export interface ImageToolDeps {
@@ -112,10 +112,11 @@ export async function generateImageForTurn(raw: unknown, deps: ImageToolDeps, ed
   try {
     const image = await generateImage(deps.cfg, { prompt, aspect, ...(format && { gif: { frames, frameDurationMs } }), ...(edit && { edit }) }, { slot, fetchImpl: deps.fetchImpl, signal: deps.signal });
     made = true;
-    if (!turn.attach({ bytes: image.bytes, mime: image.mime })) return { status: 409, body: { error: IMAGE_MESSAGES.noTurn } };
+    const path = turn.attach({ bytes: image.bytes, mime: image.mime });
+    if (path === null) return { status: 409, body: { error: IMAGE_MESSAGES.noTurn } };
     const backup = image.usedFallback ? `, the person's backup image provider${image.baseError ? `, because the base failed: ${image.baseError}` : ""}` : "";
     const by = `${imageProviderName(image.provider)} (${image.model})${backup}`;
-    return { status: 201, body: { text: `Image made by ${by}. It will be attached to this turn's reply when the turn ends.` } };
+    return { status: 201, body: { text: `Image made by ${by}. It will be attached to this turn's reply when the turn ends.\nPicture path: ${JSON.stringify(path)}` } };
   } catch (error) {
     const status = (error as { status?: unknown } | null)?.status;
     if (typeof status !== "number" || !(error instanceof Error)) return { status: 500, body: { error: IMAGE_MESSAGES.notSaved } };
@@ -143,7 +144,7 @@ export interface ImageTurnStore {
   liveTurn: (threadId: string) => string | undefined;
   key: (threadId: string, turnId: string) => string;
   images: (key: string) => number;
-  park: (key: string, image: GeneratedImage) => void;
+  park: (key: string, image: GeneratedImage) => string;
 }
 
 export function imageTurn(store: ImageTurnStore, threadId: string, requireActive: () => void): ImageTurn | null {
@@ -156,9 +157,8 @@ export function imageTurn(store: ImageTurnStore, threadId: string, requireActive
     parked: () => store.images(key),
     attach: (image) => {
       requireActive();
-      if (store.liveTurn(threadId) !== turnId) return false;
-      store.park(key, image);
-      return true;
+      if (store.liveTurn(threadId) !== turnId) return null;
+      return store.park(key, image);
     },
   };
 }

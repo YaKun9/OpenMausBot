@@ -1,3 +1,4 @@
+import { BOT_BODY_IDS } from "../../shared/bot-body.ts";
 import { canManageSetup, hasTeamAuthority, peerAllowed } from "../peer-roster.ts"; import { chiefLevel } from "../chief-level.ts";
 import type { BotRecord } from "../store.ts";
 import { libraryTeamRoles } from "../team-library.ts";
@@ -46,6 +47,7 @@ export function createInternalChiefTeamRoutes(deps: {
     const current = chief();
     if (!current) return json(res, 403, { error: NOT_CHIEF });
     return json(res, 200, {
+      mascotBodies: BOT_BODY_IDS,
       teams: deps.teams().filter((name) => hasTeamAuthority(current, name)),
       bots: deps.bots().filter((bot) => !bot.hidden && hasTeamAuthority(current, bot.section) && (bot.id === current.id || peerAllowed(current, bot) || canManageSetup(current, bot)))
         .map((bot) => ({ id: bot.id, name: bot.name, title: bot.title, section: bot.section ?? "", modelSelection: bot.modelSelection, chiefOfStaff: Boolean(bot.chiefOfStaff) })),

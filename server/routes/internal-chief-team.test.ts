@@ -100,6 +100,7 @@ describe("what a Chief of Staff reads about its team", () => {
       bots: [chief, bot("writer", { section: "Work", title: "Writer" }), bot("gone", { section: "Work", hidden: true }), bot("other", { section: "Private" })],
     });
     expect((await get("/api/internal/team-setup-catalog")).body).toMatchObject({
+      mascotBodies: expect.arrayContaining(["star", "obj-magnifier"]),
       teams: ["Work"],
       bots: [
         { id: "chief", section: "Work", chiefOfStaff: true },

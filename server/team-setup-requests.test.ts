@@ -15,6 +15,8 @@ function harness(caps?: Record<string, { driverKind: string; agentsMcp: boolean 
   const bots: BotRecord[] = [];
   const messages: Array<{ id: string; role?: string; card?: OptionCardData }> = [];
   const teams = ["", "Work", "Engineering", "Private"];
+  const storedPictures = new Set<string>();
+  const releaseUnappliedPictures = vi.fn();
   const bot = (id: string, overrides: Partial<BotRecord> = {}) => {
     const value: BotRecord = { id, threadId: `${id}-thread`, name: id, title: "", description: "", soul: "", section: "Work",
       notifications: true, color: "blue", unread: false, createdAt: 1, resumeCursors: {}, modelSelection: { instanceId: "claude", model: "sonnet" },
@@ -53,6 +55,7 @@ function harness(caps?: Record<string, { driverKind: string; agentsMcp: boolean 
   const validateChange = vi.fn();
   const canPersist = vi.fn((): { ok: true } | { ok: false; status: number; error: string } => ({ ok: true }));
   const service = new TeamSetupRequestService({ store, teams: () => teams, maxBots: 100, hasTeamAuthority,
+    storedAvatarExists: url => storedPictures.has(url), releaseUnappliedPictures,
     canPersist, ownsThread: () => sourceExists, targetBusy, deleteBot, deletionRefusal, autoApply, validateChange,
     mcpServerProblem: (name, botId) => {
       const servers: Record<string, { bot?: string }> = { hindsight: {}, linear: {}, "clive-notes": { bot: "Clive" } };
@@ -68,7 +71,7 @@ function harness(caps?: Record<string, { driverKind: string; agentsMcp: boolean 
   const propose = (operations: unknown[], newTeams: string[] = []) => service.propose({ botId: chief.id, threadId: chief.threadId, plan: { reason: "Requested specialist setup", operations, newTeams } });
   const submit = (operations: unknown[], newTeams: string[] = []) => service.submit({ botId: chief.id, threadId: chief.threadId, plan: { reason: "Requested specialist setup", operations, newTeams } });
   const resolve = (requestId: string, behavior = "allow") => service.resolve({ botId: chief.id, threadId: chief.threadId, requestId, behavior });
-  return { service, store, chief, peer, bot, teams, propose, submit, resolve, apply, deleteBot, deletionRefusal, messages, autoApply, targetBusy, validateChange, canPersist, removeSource: () => { sourceExists = false; } };
+  return { service, store, chief, peer, bot, teams, storedPictures, releaseUnappliedPictures, propose, submit, resolve, apply, deleteBot, deletionRefusal, messages, autoApply, targetBusy, validateChange, canPersist, removeSource: () => { sourceExists = false; } };
 }
 const specialist = (key: string, section: string, modelSelection = { instanceId: "claude", model: "sonnet" }) => ({ action: "create", key,
   fields: { name: key, title: "Specialist", soul: "Finish the assigned work.", section, modelSelection } });
@@ -76,9 +79,19 @@ const specialist = (key: string, section: string, modelSelection = { instanceId:
 describe("reviewed Chief team setup", () => {
   it("applies a reviewed setup with the saved New bot level for the bots it creates", async () => {
     const h = harness(undefined, () => "auto");
-    const request = h.propose([specialist("Analyst", "Engineering")]);
+    const analyst = specialist("Analyst", "Engineering");
+    const avatarUrl = "/api/attachments/analyst.png";
+    h.storedPictures.add(avatarUrl);
+    const plan = [{ ...analyst, fields: { ...analyst.fields, avatarUrl } }];
+    const expired = h.propose(plan);
+    h.storedPictures.delete(avatarUrl);
+    expect((await h.resolve(expired.requestId))?.result.state).toBe("cancelled");
+    expect(h.apply).not.toHaveBeenCalled();
+    h.storedPictures.add(avatarUrl);
+    const request = h.propose(plan);
     expect((await h.resolve(request.requestId))?.result.state).toBe("applied");
     expect(h.apply).toHaveBeenCalledWith(expect.objectContaining({ requestId: request.requestId }), "auto");
+    expect(h.store.bots.find(bot => bot.name === "Analyst")).toMatchObject({ avatarUrl, avatarCrop: "circle", avatarZoom: 1, avatarFocusX: 0.5, avatarFocusY: 0.5 });
   });
 
   it("reviews promotion in an authorized team without changing anything on denial", async () => {
@@ -167,10 +180,17 @@ describe("reviewed Chief team setup", () => {
   });
   it("shows what stays owner-owned after creation on create cards, and keeps update cards lean", () => {
     const h = harness();
-    const create = h.propose([specialist("Mira", "Work")]);
-    expect(create.detail).toContain("New bots stay owner-owned after creation: the same connected apps as @Clive, the workspace's default access level, a private workspace by default, avatar untouched.");
+    const mira = specialist("Mira", "Work");
+    const create = h.propose([{ ...mira, fields: { ...mira.fields, mascotBody: "star", mascotBodyColor: "#aabbcc" } }]);
+    expect(create.detail).toContain("New bots stay owner-owned after creation: the same connected apps as @Clive, the workspace's default access level, a private workspace by default.");
+    expect(create.detail).toContain('Mascot body: "star"');
+    expect(create.detail).toContain('Mascot color: "#aabbcc"');
     expect(create.detail).toContain("Existing execution permissions are unchanged.");
-    const update = h.propose([{ action: "update", botId: h.peer.id, fields: { title: "Research lead" } }]);
+    const avatarUrl = "/api/attachments/owl.png";
+    h.storedPictures.add(avatarUrl);
+    const update = h.propose([{ action: "update", botId: h.peer.id, fields: { title: "Research lead", avatarUrl } }]);
+    expect(update.detail).toContain('Avatar picture: "none" → "owl.png"');
+    expect(update.detail).toContain('Avatar shape: "mascot" → "circle"');
     expect(update.detail).not.toContain("owner-owned");
     expect(update.detail).toContain("Existing execution permissions are unchanged.");
   });
@@ -219,8 +239,15 @@ describe("reviewed Chief team setup", () => {
   });
   it("denial leaves all bots and scopes unchanged and closes the card", async () => {
     const h = harness(); const before = structuredClone(h.store.bots);
-    const request = h.propose([specialist("Mira", "Research")], ["Research"]);
+    const avatarUrl = "/api/attachments/mira.png";
+    h.storedPictures.add(avatarUrl);
+    const request = await h.service.submitPlan({ botId: h.chief.id, threadId: h.chief.threadId, copiedPictures: [avatarUrl],
+      plan: { reason: "Make Mira", newTeams: ["Research"], operations: [{ action: "create", key: "Mira", fields: { ...specialist("Mira", "Research").fields, avatarUrl } }] } });
+    expect(h.messages[0].card?.teamSetupRequest?.copiedPictures).toEqual([avatarUrl]);
+    h.releaseUnappliedPictures.mockImplementation(() => { expect(h.messages[0].card?.teamSetupRequest?.result?.state).toBe("denied"); });
     expect((await h.resolve(request.requestId, "deny"))?.result.state).toBe("denied");
+    expect(h.releaseUnappliedPictures).toHaveBeenCalledWith([avatarUrl], h.chief.threadId, request.messageId);
+    expect(h.messages[0].card?.teamSetupRequest?.copiedPictures).toBeUndefined();
     expect(h.store.bots).toEqual(before); expect(h.apply).not.toHaveBeenCalled();
     expect((await h.resolve(request.requestId))?.result.state).toBe("denied");
   });
@@ -232,12 +259,16 @@ describe("reviewed Chief team setup", () => {
   it("names where an unknown key is and what that level takes", () => {
     const h = harness();
     expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { model: "gpt" } }]))
-      .toThrow(/^operations\.0\.fields: Unrecognized key: "model"\. It takes chiefOfStaff, name, title, description, soul, soulAppend, cwd, section, modelSelection, mcpServers\.$/);
+      .toThrow(/^operations\.0\.fields: Unrecognized key: "model"\. It takes chiefOfStaff, name, title, description, soul, soulAppend, cwd, section, modelSelection, mcpServers, avatarCrop, avatarZoom, avatarFocusX, avatarFocusY, mascotBody, mascotBodyColor, avatarUrl\.$/);
     expect(() => h.service.propose({ botId: h.chief.id, threadId: h.chief.threadId, plan: { reason: "Requested", operations: [{ action: "update", botId: h.peer.id, fields: { title: "Lead" } }], teams: [] } }))
       .toThrow(/^Unrecognized key: "teams"\. It takes reason, newTeams, operations\.$/);
   });
   it("rejects unknown models, foreign teams, missing specialists and duplicate names", () => {
     const h = harness();
+    const peer = { action: "update", botId: h.peer.id };
+    expect(() => h.propose([{ ...peer, fields: { avatarUrl: "https://images.example/photo.png" } }])).toThrow();
+    expect(() => h.propose([{ ...peer, fields: { avatarUrl: "/api/attachments/missing.png" } }])).toThrow(/no longer stored/);
+    expect(() => h.propose([{ ...peer, fields: { avatarUrl: "/api/attachments/portrait.png", mascotBody: "star" } }])).toThrow(/either a picture or a built-in avatar/);
     expect(() => h.propose([specialist("Mira", "Engineering", { instanceId: "codex", model: "made-up" })])).toThrow(/catalog/);
     expect(() => h.propose([specialist("Mira", "Private")])).toThrow(/Private department, which Clive is not in charge of/);
     expect(() => h.propose([specialist("Mira", "Private")], ["Private"])).toThrow(/exists/);
@@ -673,13 +704,18 @@ describe("team setup below Full access", () => {
 
   it("gives updated bots back what the card showed and the Chief its earlier teams", async () => {
     const h = harness(); h.autoApply.mockReturnValue("level"); h.peer.title = "Analyst";
+    const avatarUrl = "/api/attachments/ada.png";
+    h.storedPictures.add(avatarUrl);
     const apply = h.apply.getMockImplementation()!;
     h.apply.mockImplementationOnce((request) => { h.chief.managedSections = ["Engineering", ...request.newTeams]; return apply(request); });
-    const response = await h.submit([specialist("Mira", "Research"), { action: "update", botId: h.peer.id, fields: { title: "Research lead" } }], ["Research"]);
+    const response = await h.submit([specialist("Mira", "Research"), { action: "update", botId: h.peer.id, fields: { title: "Research lead", avatarUrl } }], ["Research"]);
     expect(h.chief.managedSections).toEqual(["Engineering", "Research"]);
     expect(h.peer.title).toBe("Research lead");
+    expect(h.peer).toMatchObject({ avatarUrl, avatarCrop: "circle" });
+    h.messages[0].card = JSON.parse(JSON.stringify(h.messages[0].card));
     expect(await undo(h, response.requestId)).toMatchObject({ state: "undone" });
     expect(h.peer.title).toBe("Analyst");
+    expect(h.peer.avatarUrl).toBeUndefined(); expect(h.peer.avatarCrop).toBeUndefined(); expect(h.peer.avatarZoom).toBeUndefined();
     expect(h.chief.managedSections).toEqual(["Engineering"]);
     expect(h.store.bots.some((bot) => bot.name === "Mira")).toBe(false);
   });
@@ -690,6 +726,11 @@ describe("team setup below Full access", () => {
     h.peer.title = "Person's title";
     expect(await undo(h, updated.requestId)).toMatchObject({ state: "invalid", stale: true, error: "Changed since, so it can't be undone here." });
     expect(h.peer.title).toBe("Person's title");
+    const restyled = await h.submit([{ action: "update", botId: h.peer.id, fields: { mascotBodyColor: "#ABCDEF" } }]);
+    expect(h.peer).toMatchObject({ mascotBodyColor: "#abcdef", avatarCrop: "mascot" });
+    h.peer.mascotBodyColor = "#123456";
+    expect(await undo(h, restyled.requestId)).toMatchObject({ state: "invalid", stale: true });
+    expect(h.peer.mascotBodyColor).toBe("#123456");
     const created = await h.submit([specialist("Mira", "Work")]);
     h.messages.push({ id: "person-line", role: "user" });
     expect(await undo(h, created.requestId)).toMatchObject({ state: "invalid", stale: true });
@@ -698,7 +739,15 @@ describe("team setup below Full access", () => {
 
   it("refuses Undo up front, deleting none of the bots it created, while one of them may not be deleted, and undoes it all once it may", async () => {
     const h = harness(); h.autoApply.mockReturnValue("level");
-    const response = await h.submit([specialist("Mira", "Work"), specialist("Noor", "Work")]);
+    const previous = { avatarUrl: "/api/attachments/previous.png", avatarCrop: "square" as const, avatarZoom: 2, avatarFocusX: 0.1 };
+    Object.assign(h.peer, previous);
+    const avatarUrl = "/api/attachments/next.png";
+    h.storedPictures.add(avatarUrl);
+    const response = await h.submit([specialist("Mira", "Work"), specialist("Noor", "Work"), { action: "update", botId: h.peer.id, fields: { avatarUrl } }]);
+    expect(h.peer).toMatchObject({ avatarUrl, avatarCrop: "square", avatarZoom: 1, avatarFocusX: 0.5 });
+    expect(await undo(h, response.requestId)).toMatchObject({ state: "invalid", error: "The previous avatar picture is no longer stored." });
+    expect(h.deleteBot).not.toHaveBeenCalled();
+    h.storedPictures.add(previous.avatarUrl);
     const noor = h.store.bots.find((bot) => bot.name === "Noor")!;
     h.deletionRefusal.mockImplementation((id) => id === noor.id ? "Hand back control of this bot's computer before deleting it" : null);
     expect(await undo(h, response.requestId)).toMatchObject({ state: "invalid", error: "Hand back control of this bot's computer before deleting it" });
@@ -707,6 +756,7 @@ describe("team setup below Full access", () => {
     h.deletionRefusal.mockImplementation(() => null);
     expect(await undo(h, response.requestId)).toEqual({ claimed: true, state: "undone" });
     expect(h.store.bots.some((bot) => ["Mira", "Noor"].includes(bot.name))).toBe(false);
+    expect(h.peer).toMatchObject(previous);
   });
 
   it("deletes a teammate at Ask with no card and no Undo", async () => {

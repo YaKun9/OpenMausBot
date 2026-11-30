@@ -107,6 +107,7 @@ it("falls back from a keyless base to the backup and attaches the image to the s
   expect(withImage[0]!.text).toBe("Here is your owl.");
   const image = withImage[0]!.attachments!.find((a) => a.kind === "image")!;
   expect(image.mime).toBe("image/png");
+  expect(step?.content[0]?.text).toContain(`Picture path: ${JSON.stringify(image.path)}`);
   const files = f.savedImages();
   expect(files).toHaveLength(1);
   expect(image.path.endsWith(files[0]!)).toBe(true);

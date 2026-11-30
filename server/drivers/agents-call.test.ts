@@ -127,13 +127,13 @@ describe("team creation with every optional field filled in", () => {
     await callTool("propose_team_setup", {
       reason: "Shop team",
       operations: [
-        { action: "create", key: "buyer", botId: "", fields: { name: "Buyer", title: "Buyer", soul: "Buy.", modelSelection: selection } },
-        { action: "update", key: " ", botId: "b-1", fields: { modelSelection: { instanceId: "codex", model: "gpt-5", effort: "high", variant: "" } } },
+        { action: "create", key: "buyer", botId: "", fields: { name: "Buyer", title: "Buyer", soul: "Buy.", picturePath: "/work/cart.png", modelSelection: selection } },
+        { action: "update", key: " ", botId: "b-1", fields: { mascotBody: "obj-rocket", mascotBodyColor: "#aaccff", modelSelection: { instanceId: "codex", model: "gpt-5", effort: "high", variant: "" } } },
       ],
     }, recording(calls, { state: "applied", title: "Team" }));
     expect(calls[0].body.plan.operations).toEqual([
-      { action: "create", key: "buyer", fields: { name: "Buyer", title: "Buyer", soul: "Buy.", modelSelection: { instanceId: "codex", model: "gpt-5" } } },
-      { action: "update", botId: "b-1", fields: { modelSelection: { instanceId: "codex", model: "gpt-5", effort: "high" } } },
+      { action: "create", key: "buyer", fields: { name: "Buyer", title: "Buyer", soul: "Buy.", picturePath: "/work/cart.png", modelSelection: { instanceId: "codex", model: "gpt-5" } } },
+      { action: "update", botId: "b-1", fields: { mascotBody: "obj-rocket", mascotBodyColor: "#aaccff", modelSelection: { instanceId: "codex", model: "gpt-5", effort: "high" } } },
     ]);
   });
 

@@ -203,18 +203,23 @@ describe("message-db", () => {
     expect(threadsReferencing(UPLOAD_A)).toEqual([]); // the first query builds the index from the rows
     insertMessage("t1", msg("m2", "", { attachments: [storedUpload(UPLOAD_A)] }));
     expect(threadsReferencing(UPLOAD_A)).toEqual(["t1"]);
+    expect(attachmentNameIndex.referencedOutside(UPLOAD_A, "t1", "m2")).toBe(false);
+    expect(attachmentNameIndex.referencedOutside(UPLOAD_A, "t1", "m1")).toBe(true);
     // host/turn-attachments.ts patches attachments onto an existing reply, and the upsert keeps the row's old rowid:
-    updateMessage("t1", msg("m2", ""));
+    updateMessage("t1", msg("m2", "", { attachments: [storedUpload(UPLOAD_B)] }));
     expect(threadsReferencing(UPLOAD_A)).toEqual([]);
     expect(threadsReferencing(UPLOAD_B)).toEqual(["t1"]);
+    expect(attachmentNameIndex.referencedOutside(UPLOAD_B, "t1", "m1")).toBe(true);
   });
 
   it("threadsReferencing stops finding a name once a thread that named it is deleted", () => {
     insertMessage("t1", msg("m1", "", { attachments: [storedUpload(UPLOAD_A)] }));
     insertMessage("t2", msg("m1", "", { attachments: [storedUpload(UPLOAD_A)] }));
     expect(threadsReferencing(UPLOAD_A).sort()).toEqual(["t1", "t2"]);
+    expect(attachmentNameIndex.referencedOutside(UPLOAD_A, "t1", "m1")).toBe(true);
     deleteThread("t2");
     expect(threadsReferencing(UPLOAD_A)).toEqual(["t1"]);
+    expect(attachmentNameIndex.referencedOutside(UPLOAD_A, "t1", "m1")).toBe(false);
   });
 
   it("threadsReferencing rebuilds the attachment-name index when messages.db reopens, so it stays exact", () => {
