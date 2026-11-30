@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CloudPlanBridge, CloudUpgradePreview } from "../../electron/cloud-account.mjs";
 import type { CloudUsage } from "../../electron/cloud-home.mjs";
 import { setLocale } from "@/lib/i18n";
+import { CloudUsageCardView, CloudUsageSettingsView, confirmUpgrade, previewUpgrade, useUpgrade } from "./CloudUsageMeter";
 
 // The card and the section are rendered as React renders them; the upgrade hook runs with React's state kept here, so
 // each click can be followed to exactly what reaches the bridge.
@@ -15,7 +16,6 @@ vi.mock("react", async original => ({ ...await original<typeof import("react")>(
   // Walked by hand outside a render, so the Settings look (a context) reads as unset.
   useContext: () => false,
 }));
-import { CloudUsageCardView, CloudUsageSettingsView, confirmUpgrade, previewUpgrade, useUpgrade } from "./CloudUsageMeter";
 
 type Node = ReactElement<Record<string, any>>;
 const nodes = (value: ReactNode): Node[] => {
@@ -48,11 +48,11 @@ describe("the sidebar card", () => {
   };
   it("shows the tight allowance, used of included with its bar, when it starts over, Upgrade and a quiet hide", () => {
     const { html, tree, onUpgrade, onHide, onSeeAll } = card();
-    for (const text of ["You&#x27;re close to your plan&#x27;s limit", "Cloud desktop hours", "285 of 300 hours", "Resets on Nov 1.", "Upgrade to Max", "See all usage"]) expect(html).toContain(text);
+    for (const text of ["You&#x27;re close to your plan&#x27;s limit", "Cloud desktop hours", "285 of 300 hours", "Resets on Nov 1.", "See all usage"]) expect(html).toContain(text);
     expect(html).toContain('role="progressbar"'); expect(html).toContain('aria-valuenow="95"'); expect(html).toContain('data-band="near"');
     expect(html).not.toContain("Voice replies");
-    button(tree, "Upgrade to Max")!.props.onClick();
-    expect(onUpgrade).toHaveBeenCalledOnce();
+    expect(button(tree, "Upgrade to Max")).toBeUndefined();
+    expect(onUpgrade).not.toHaveBeenCalled();
     tree.find(node => node.type === "button" && node.props["aria-label"] === "Hide for now")!.props.onClick();
     button(tree, "See all usage")!.props.onClick();
     expect([onHide, onSeeAll].map(fn => fn.mock.calls.length)).toEqual([1, 1]);
@@ -60,7 +60,7 @@ describe("the sidebar card", () => {
   it("says a limit is reached; with no in-app upgrade it opens the Cloud page; on the top plan there is no Upgrade", () => {
     expect(card({ band: "full", meters: [{ kind: "x", used: 5_000, max: 5_000, usedUp: true }] }).html).toContain("You&#x27;ve reached your plan&#x27;s limit");
     const browser = card({ usage: usage({ upgrades: [] }) });
-    expect(button(browser.tree, "Upgrade")).toBeTruthy(); expect(browser.html).not.toContain("Upgrade to");
+    expect(button(browser.tree, "Upgrade")).toBeUndefined(); expect(browser.html).not.toContain("Upgrade to");
     const top = card({ usage: usage({ tier: "max", upgrades: [] }) });
     expect(top.html).not.toContain(">Upgrade"); expect(top.html).toContain("See all usage");
   });

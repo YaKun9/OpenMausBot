@@ -59,8 +59,8 @@ describe("the Bot API card", () => {
     expect(find("bot-api-starter")!.textContent).toBe("Bot API comes with a higher plan.");
     for (const gone of ["bot-api-switch", "bot-api-curl", "bot-api-copy", "bot-api-new-key", "bot-api-key-note", "bot-api-webhooks"]) expect(find(gone), gone).toBeNull();
     expect(fixture.read).toEqual([]);
-    await click("bot-api-upgrade");
-    expect(fixture.upgrades).toBe(1);
+    expect(find("bot-api-upgrade")).toBeNull();
+    expect(fixture.upgrades).toBe(0);
   });
 
   it("on Starter with no way to change the plan from this page, shows the line alone", async () => {

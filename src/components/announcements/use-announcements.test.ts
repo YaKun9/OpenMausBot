@@ -44,9 +44,11 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root?.unmount()); root = null; host?.remove(); vi.unstubAllGlobals(); });
 
-it("someone who used the app before has the dot for Teams alone, and opening Announcements clears it here and in their record", async () => {
+it("someone who used the app before has the dot for new product news, and opening Announcements clears it here and in their record", async () => {
+  f.cards = [{ id: "product-news", kind: "product", title: "News", body: "New feature", starts: "2026-11-16T00:00:00Z", ends: "2026-12-16T00:00:00Z",
+    primary: { label: "More", action: { open_url: "https://example.com" } } }];
   await mount();
-  expect(found.items[0]?.id).toBe(TEAMS_NOTICE);
+  expect(found.items[0]?.id).toBe("product-news");
   expect(found.unread).toBe(true);
   await act(async () => { found.markRead(); await Promise.resolve(); });
   expect(found.unread).toBe(false);

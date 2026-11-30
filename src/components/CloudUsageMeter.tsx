@@ -150,10 +150,9 @@ export function NoteLine({ note }: { note: UpgradeNote | null }) {
 
 export type UpgradeUi = { busy: "preview" | "change" | null; note: UpgradeNote | null; onUpgrade: (tier?: string) => void };
 
-export function CloudUsageCardView({ usage, meters, band, upgrade, onHide, onSeeAll, children }: {
-  usage: CloudUsage; meters: CloudUsageMeter[]; band: "near" | "full"; upgrade: UpgradeUi; onHide: () => void; onSeeAll: () => void; children?: ReactNode;
+export function CloudUsageCardView({ usage, meters, band, onHide, onSeeAll, children }: {
+  usage: CloudUsage; meters: CloudUsageMeter[]; band: "near" | "full"; onHide: () => void; onSeeAll: () => void; children?: ReactNode;
 }) {
-  const path = upgradePath(usage), target = nextPlan(usage);
   return (
     <section aria-labelledby="cloud-usage-card-title" data-cloud-usage-card={band}
       className="mb-2 rounded-xl border border-hairline/50 bg-card p-3 text-ink shadow-sm">
@@ -163,15 +162,7 @@ export function CloudUsageCardView({ usage, meters, band, upgrade, onHide, onSee
       </div>
       {meters.map((meter) => <MeterRow key={meter.kind} meter={meter} compact />)}
       <p className="mt-2 text-[12px] text-ink-secondary">{resetLine(usage)}</p>
-      {path !== "top" && (
-        <button type="button" className="ui-button ui-button-primary mt-2.5 w-full justify-center gap-1.5" disabled={upgrade.busy !== null} onClick={() => upgrade.onUpgrade()}>
-          {upgrade.busy === "preview" && <Loader2 size={13} className="animate-spin" aria-hidden="true" />}
-          {target ? t("usageMeter.upgradeToShort", { plan: cloudPlanLabel(target.tier) }) : t("usageMeter.upgrade")}
-          {path === "browser" && <ArrowUpRight size={13} aria-hidden="true" />}
-        </button>
-      )}
       <button type="button" className="mt-1.5 w-full py-1 text-center text-[12px] text-ink-secondary hover:text-ink" onClick={onSeeAll}>{t("usageMeter.card.seeAll")}</button>
-      {upgrade.note && <div className="mt-1"><NoteLine note={upgrade.note} /></div>}
       {children}
     </section>
   );
@@ -180,17 +171,14 @@ export function CloudUsageCardView({ usage, meters, band, upgrade, onHide, onSee
 export function CloudUsageCard() {
   const { dispatch } = useStore();
   const advanced = useAdvancedMode();
-  const { usage, bridge, teamHome } = useCloudUsage();
+  const { usage, teamHome } = useCloudUsage();
   const [dismissed, setDismissed] = useState(readUsageCardDismissed);
-  const upgrade = useUpgrade(bridge, usage, "app_usage");
   const view = usageCardView({ usage, teamHome, dismissed });
   if (!view || !usage) return null;
   const hide = () => { rememberUsageCardDismissed(view.dismissKey); setDismissed(view.dismissKey); };
   return (
-    <CloudUsageCardView usage={usage} meters={view.meters} band={view.band} upgrade={{ busy: upgrade.busy, note: upgrade.note, onUpgrade: upgrade.start }}
-      onHide={hide} onSeeAll={() => dispatch({ type: "toggleAppSettings", open: true, section: advanced ? "general" : "usage" })}>
-      {upgrade.dialog}
-    </CloudUsageCardView>
+    <CloudUsageCardView usage={usage} meters={view.meters} band={view.band}
+      onHide={hide} onSeeAll={() => dispatch({ type: "toggleAppSettings", open: true, section: advanced ? "general" : "usage" })} />
   );
 }
 

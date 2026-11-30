@@ -9,7 +9,8 @@ import { InertRow, useSwitchToComputer } from "../inert";
 import { PlaceBadge, YouAvatar } from "../SettingsNav";
 import { SignOutConfirm } from "../SignOutConfirm";
 import { CloudAccountSettings } from "../../CloudAccountSettings";
-import { useCloudUsageSettings } from "../../CloudUsageMeter";
+import { TEAM_TIERS } from "@/lib/usage-meter";
+import { useCloudUsage } from "../../CloudUsageMeter";
 import { OrganizationSettings } from "../../OrganizationSettings";
 import { useSheetOffered } from "../../AccountMenu";
 import { PlacesTogetherSwitch } from "../../PlacesTogetherSwitch";
@@ -92,7 +93,7 @@ export function AccountPage() {
 export function PlanPage() {
   const { ctx, place } = useSettingsShell();
   const linkRequest = useStoreSelector((state) => state.appSettingsCloudLink), teamHome = useStoreSelector((state) => state.config?.team), dispatch = useStoreDispatch();
-  const { usage, upgrade, dialog } = useCloudUsageSettings();
+  const { usage, teamHome: teamUsage } = useCloudUsage();
   if (!ctx.desktop) {
     return (
       <SettingsGroup block="plan">
@@ -106,12 +107,10 @@ export function PlanPage() {
   }
   return <>
     <CloudAccountSettings part="plan" advanced={ctx.advanced} cloudHome={ctx.cloud} teamHome={teamHome} linkRequest={linkRequest}
-      usage={usage} upgrade={upgrade}
+      usage={usage && (!teamUsage || TEAM_TIERS.includes(usage.tier)) ? usage : null}
       // A Cloud's own cost stays off its paid plan's card (§1.3: it must never read as a second bill).
       extra={!ctx.advanced && !ctx.client && !(ctx.team && !ctx.admin) && (place.kind === "computer" || place.kind === "server") ? <SpentRow place={place.name} /> : undefined}
-      onAddCloud={() => dispatch({ type: "openCloudAdd", source: "app_settings" })}
       onSignIn={() => dispatch({ type: "openCloudAdd", source: "app_settings", signIn: true })} />
     <PlacesTogetherSwitch />
-    {dialog}
   </>;
 }

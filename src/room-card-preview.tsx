@@ -25,15 +25,11 @@ const STATES: Record<string, { usage: CloudUsage; room: CloudRoom }> = {
   trial: { usage: { ...STARTER, trialEndsAt: Date.UTC(2026, 10, 3) }, room: { id: "e", cause: { kind: "memory", waits: 4, waitMinutes: 9, stopped: 0 }, plan: PRO_PLAN } },
 };
 const noop = () => {};
-const IDLE = { busy: null, note: null, onUpgrade: noop };
 
 function Card({ state }: { state: string }) {
   const sample = STATES[state] ?? STATES.memory!;
-  if (state === "upgraded" || state === "restarting") {
-    return <CloudRoomCardView view={null} upgrade={IDLE} browser={false} upgraded="pro" restart={state === "restarting" ? "restarting" : null} onNotNow={noop} onRestart={noop} />;
-  }
   const view = roomCardView({ room: sample.room, usage: sample.usage, busy: false, hidden: null, usageCardShown: false });
-  return <CloudRoomCardView view={view} upgrade={IDLE} browser={false} upgraded={null} restart={null} onNotNow={noop} onRestart={noop} />;
+  return view ? <CloudRoomCardView view={view} onDismiss={noop} /> : null;
 }
 
 function row(Icon: typeof Bot, label: string, active = false) {
