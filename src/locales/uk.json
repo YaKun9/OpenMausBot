@@ -1474,7 +1474,7 @@
   "engineSetup.pasteCodePlaceholder": "Код або https://antigravity.google/oauth-callback?…",
   "engineSetup.sendCode": "Надіслати код",
   "engines.antigravity.switchCli": "Перейти на Google Antigravity CLI",
-  "engines.antigravity.switchCliNote": "Antigravity CLI від Google замінює Classic runtime. Після переходу потрібно ще раз увійти через Google.",
+  "engines.antigravity.switchCliNote": "Antigravity CLI від Google замінює Classic runtime. Після переходу увійдіть через Google, якщо з’явиться такий запит.",
   "engineSetup.managedDescCli": "{app} встановлює Antigravity CLI від Google. Встановіть її тут і увійдіть через Google; після цього список моделей оновиться з вашого облікового запису.",
   "engineSetup.installAntigravityCli": "Встановити Google Antigravity CLI",
   "engineSetup.installClassicRuntime": "Встановити Classic runtime",

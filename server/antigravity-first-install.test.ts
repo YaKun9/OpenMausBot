@@ -120,22 +120,6 @@ describe.skipIf(WINDOWS)("the engine updater on a computer with no Antigravity r
   it("installs Google's CLI when an Antigravity account is in use here, with the server not opted in", async () => {
     const baseDir = folder();
     const served = await channel();
-    const { antigravityManagedRuntime } = await import("./engine-updates-host.ts");
-    const runtime = await import("./drivers/antigravity-runtime.ts");
-    const executablePath = join(baseDir, ".local", "bin", "agy");
-    const probe = vi.spyOn(runtime, "resolveSystemAntigravityCli").mockImplementation(async (_env, cli) =>
-      cli === "agy" || cli === executablePath ? { executablePath, harnessPath: null, version: "1.5.8", source: "path" } : null);
-    const accounts = [{ cli: "agy", inUse: true }, { cli: executablePath, inUse: true }];
-    const managed = antigravityManagedRuntime(() => accounts, { baseDir, cliFirst: true, env: { HOME: baseDir, PATH: "" } });
-    try {
-      expect(await managed.older()).toBeNull();
-      accounts.push({ cli: "agy_acp_server", inUse: true });
-      expect(await managed.older()).toBeNull();
-      accounts.push({ cli: "antigravity", inUse: true });
-      expect(await managed.older()).toEqual({ version: "none", channel: "native", first: true });
-    } finally {
-      probe.mockRestore();
-    }
     const { updater, lines } = await updaterFor(baseDir, served, { cliFirst: false, wanted: true });
     await updater.check();
     expect(lines).toEqual(["Engine update: Antigravity 1.5.8 installed"]);

@@ -2302,7 +2302,7 @@
   "engineSetup.pasteCodePlaceholder": "Mã, hoặc https://antigravity.google/oauth-callback?…",
   "engineSetup.sendCode": "Gửi mã",
   "engines.antigravity.switchCli": "Chuyển sang Google Antigravity CLI",
-  "engines.antigravity.switchCliNote": "Antigravity CLI của Google thay thế Classic runtime. Sau khi chuyển, bạn đăng nhập bằng Google thêm một lần nữa.",
+  "engines.antigravity.switchCliNote": "Antigravity CLI của Google thay thế Classic runtime. Sau khi chuyển, hãy đăng nhập bằng Google nếu được yêu cầu.",
   "engineSetup.managedDescCli": "{app} cài đặt Antigravity CLI của Google. Hãy cài đặt tại đây và đăng nhập bằng Google; sau đó danh sách mô hình này sẽ được làm mới từ tài khoản của bạn.",
   "engineSetup.installAntigravityCli": "Cài đặt Google Antigravity CLI",
   "engineSetup.installClassicRuntime": "Cài đặt Classic runtime",

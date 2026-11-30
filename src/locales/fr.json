@@ -1305,7 +1305,7 @@
   "engineSetup.pasteCodePlaceholder": "Code, ou https://antigravity.google/oauth-callback?…",
   "engineSetup.sendCode": "Envoyer le code",
   "engines.antigravity.switchCli": "Passer à Google Antigravity CLI",
-  "engines.antigravity.switchCliNote": "La CLI Antigravity de Google remplace Classic runtime. Après le changement, tu te connectes une nouvelle fois avec Google.",
+  "engines.antigravity.switchCliNote": "La CLI Antigravity de Google remplace Classic runtime. Après le changement, connecte-toi avec Google si on te le demande.",
   "engineSetup.managedDescCli": "{app} installe l'Antigravity CLI de Google. Installez-la ici et connectez-vous avec Google ; cette liste de modèles sera ensuite actualisée depuis votre compte.",
   "engineSetup.installAntigravityCli": "Installer Google Antigravity CLI",
   "engineSetup.installClassicRuntime": "Installer Classic runtime",

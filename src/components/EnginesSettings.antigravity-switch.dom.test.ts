@@ -11,6 +11,7 @@ const fixture = vi.hoisted(() => ({
   state: { instances: [] as InstanceInfo[], bots: [] as Bot[], config: {} as Record<string, unknown> },
   calls: [] as Array<{ path: string; method: string; body: unknown }>,
   installFails: false,
+  installPending: null as Promise<void> | null,
   afterRefresh: null as InstanceInfo[] | null,
 }));
 vi.mock("@/state/store", async (original) => ({
@@ -23,7 +24,10 @@ vi.mock("@/state/store", async (original) => ({
   }),
   api: async (path: string, init?: { method?: string; body?: string }) => {
     if (init?.method) fixture.calls.push({ path, method: init.method, body: init.body ? JSON.parse(init.body) : undefined });
-    if (path.endsWith("/install") && fixture.installFails) throw new Error("Could not find a native Antigravity CLI release.");
+    if (path.endsWith("/install")) {
+      if (fixture.installFails) throw new Error("Could not find a native Antigravity CLI release.");
+      await fixture.installPending;
+    }
     return {};
   },
 }));
@@ -47,6 +51,7 @@ beforeEach(() => {
   setLocale("en");
   fixture.calls = [];
   fixture.installFails = false;
+  fixture.installPending = null;
   fixture.afterRefresh = null;
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });
@@ -84,7 +89,7 @@ it.each([
 ])("offers a signed-in Classic account, unchanged, one switch to the CLI (%s)", async (_from, instance) => {
   await show(instance);
   expect(button("Switch to Google Antigravity CLI")).toHaveLength(1);
-  expect(card().querySelector("[data-antigravity-switch-cli]")?.textContent).toContain("you sign in with Google once more");
+  expect(card().querySelector("[data-antigravity-switch-cli]")?.textContent).toContain("sign in with Google if prompted");
   expect(fixture.calls).toEqual([]);
 });
 
@@ -102,7 +107,12 @@ it.each([
 it("moves the account to the CLI, installs it, and shows the sign-in card with no way back", async () => {
   await show(classic);
   fixture.afterRefresh = [onCli()];
+  const install = Promise.withResolvers<void>();
+  fixture.installPending = install.promise;
   await act(async () => { button("Switch to Google Antigravity CLI")[0]!.click(); });
+  expect(button("Switch to Google Antigravity CLI")[0]?.getAttribute("aria-busy")).toBe("true");
+  expect(button("Downloading and verifying…")).toHaveLength(0);
+  await act(async () => { install.resolve(); });
   expect(fixture.calls.map(({ path, method, body }) => [method, path, body])).toEqual([
     ["PATCH", "/api/instances/antigravity", { cli: "antigravity" }],
     ["POST", "/api/instances/antigravity/install", undefined],

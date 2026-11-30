@@ -3396,7 +3396,7 @@
   "engineSetup.pasteCodePlaceholder": "代碼，或 https://antigravity.google/oauth-callback?…",
   "engineSetup.sendCode": "傳送代碼",
   "engines.antigravity.switchCli": "切換到 Google Antigravity CLI",
-  "engines.antigravity.switchCliNote": "Google 的 Antigravity CLI 將取代 Classic runtime。切換後，你需要再用 Google 登入一次。",
+  "engines.antigravity.switchCliNote": "Google 的 Antigravity CLI 將取代 Classic runtime。切換後，若提示尚未登入，請使用 Google 帳戶登入。",
   "engineSetup.managedDescCli": "{app} 會安裝 Google 的 Antigravity CLI。在這裡安裝並使用 Google 登入後，這份模型清單會依你的帳戶重新整理。",
   "engineSetup.installAntigravityCli": "安裝 Google Antigravity CLI",
   "engineSetup.installClassicRuntime": "安裝 Classic runtime",

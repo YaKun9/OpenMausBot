@@ -266,7 +266,7 @@ export async function resolveSystemAntigravityCli(env: NodeJS.ProcessEnv, cli?: 
   if (!ANTIGRAVITY_NATIVE_CLI) return null;
   const name = process.platform === "win32" ? "agy.exe" : "agy";
   let executablePath = cli?.trim() ?? "";
-  const automatic = !executablePath || executablePath === "agy" || executablePath.toLowerCase() === name;
+  const automatic = !executablePath || executablePath === "agy" || executablePath.toLowerCase() === name || isAntigravityNativeAlias(executablePath);
   if (automatic) {
     const home = process.platform === "win32" ? env.LOCALAPPDATA : env.HOME;
     if (!home || !isAbsolute(home)) return null;
@@ -320,7 +320,7 @@ export async function resolveAntigravityRuntime(
   const nativeDefault = !pinnedOnly && (options.nativeByDefault ?? antigravityNativeByDefault());
   const legacyCli = override !== undefined && LEGACY_AGY.test(override);
   const native = isAntigravityNativeAlias(override);
-  if (nativeDefault || (override && isAbsolute(override))) {
+  if (native || nativeDefault || (override && isAbsolute(override))) {
     const external = await resolveSystemAntigravityCli(env, override);
     if (external) return external;
   }

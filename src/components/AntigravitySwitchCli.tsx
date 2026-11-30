@@ -6,15 +6,11 @@ import { useStoreActions } from "@/state/store-select";
 import { t } from "@/lib/i18n";
 import { runsAntigravityCli } from "./EngineSetup";
 
-/** A Google account that runs the Classic runtime because nothing named another: no path, the retired `agy`, or the
- * pinned runtime's own name. A path of the person's own is theirs to change. */
 export function offersAntigravityCliSwitch(instance: InstanceInfo): boolean {
   if (instance.driverKind !== "antigravityAgent" || instance.snapshot.state !== "available" || runsAntigravityCli(instance)) return false;
   return /^(?:|agy|agy_acp_server)$/iu.test(instance.cli?.trim() ?? "");
 }
 
-/** The one way from the Classic runtime to Google's Antigravity CLI, and one way only: the account's CLI path becomes
- * `antigravity` and the CLI is installed. When the install fails the path goes back, so a working account keeps working. */
 export function AntigravitySwitchCli({ instance }: { instance: InstanceInfo }) {
   const { refreshInstances } = useStoreActions();
   const [busy, setBusy] = useState(false);
@@ -46,11 +42,12 @@ export function AntigravitySwitchCli({ instance }: { instance: InstanceInfo }) {
       <button
         type="button"
         disabled={busy}
+        aria-busy={busy}
         onClick={() => void run()}
         className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg bg-control px-3 py-2 text-[13px] font-semibold text-ink hover:bg-raised-hover disabled:cursor-wait disabled:opacity-70"
       >
         {busy ? <Loader2 size={14} className="animate-spin" /> : <ArrowRightLeft size={14} />}
-        {busy ? t("engineSetup.installing") : t("engines.antigravity.switchCli")}
+        {t("engines.antigravity.switchCli")}
       </button>
       {error && <p role="alert" className="mt-2 whitespace-pre-wrap text-[12px] leading-relaxed text-danger">{error}</p>}
     </div>

@@ -423,7 +423,7 @@ describe.skipIf(WINDOWS)("a native CLI set as the engine's own path", () => {
     return instance;
   }
 
-  it("resolves the installed agy and explicit native paths, keeps the managed alias, and skips old agy scripts", async () => {
+  it("reuses the installed agy when switching to the native CLI and skips old agy scripts", async () => {
     const fake = cli();
     await expect(resolveAntigravityRuntime(fake.executable, { ...process.env, FAKE_ACP_VERSION: "1.5.7" }))
       .resolves.toEqual({ executablePath: fake.executable, harnessPath: null, source: "override", version: "1.5.7" });
@@ -447,17 +447,29 @@ int main(int argc, char **argv) {
     chmodSync(legacy, 0o755);
     const env = { HOME: home, PATH: directory };
     const managed = { executablePath: installFakeManagedCli(baseDir), harnessPath: null, source: "managed", version: "1.5.14" };
-    for (const path of [undefined, "agy"]) {
+    for (const path of [undefined, "", "agy", "antigravity"]) {
       await expect(resolveAntigravityRuntime(path, env, baseDir))
         .resolves.toEqual({ executablePath: agy, harnessPath: null, source: "path", version: "1.5.20" });
     }
     await expect(resolveAntigravityRuntime(agy, env, baseDir))
       .resolves.toEqual({ executablePath: agy, harnessPath: null, source: "override", version: "1.5.20" });
-    await expect(resolveAntigravityRuntime("antigravity", env, baseDir)).resolves.toEqual(managed);
+    await expect(resolveAntigravityRuntime("antigravity", env, baseDir, { nativeByDefault: false }))
+      .resolves.toMatchObject({ executablePath: agy, source: "path" });
     await expect(resolveAntigravityRuntime("agy_acp_server", env, baseDir)).rejects.toThrow();
+    const instance = await create("switch-to-system-cli", "antigravity", env);
+    const fetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Unexpected runtime download"));
+    try {
+      await instance.installRuntime!();
+      const accounts = ["agy", "antigravity", agy, "agy_acp_server"].map(cli => ({ cli, inUse: true }));
+      const updater = antigravityManagedRuntime(() => accounts, { baseDir, env });
+      expect(await updater.older()).toBeNull();
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      fetch.mockRestore();
+    }
     distrustHomePrograms(home);
     try {
-      await expect(resolveAntigravityRuntime("agy", env, baseDir)).resolves.toEqual(managed);
+      await expect(resolveAntigravityRuntime("antigravity", env, baseDir)).resolves.toEqual(managed);
     } finally {
       distrustHomePrograms(null);
     }

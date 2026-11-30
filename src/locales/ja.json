@@ -3213,7 +3213,7 @@
   "engineSetup.pasteCodePlaceholder": "コード、または https://antigravity.google/oauth-callback?…",
   "engineSetup.sendCode": "コードを送信",
   "engines.antigravity.switchCli": "Google Antigravity CLI に切り替える",
-  "engines.antigravity.switchCliNote": "Google の Antigravity CLI が Classic runtime に代わります。切り替えたあと、Google でもう一度サインインします。",
+  "engines.antigravity.switchCliNote": "Google の Antigravity CLI が Classic runtime に代わります。切り替え後、ログインを求められた場合は Google でログインしてください。",
   "engineSetup.managedDescCli": "{app} は Google の Antigravity CLI をインストールします。ここでインストールして Google でサインインすると、このモデル一覧があなたのアカウントから更新されます。",
   "engineSetup.installAntigravityCli": "Google Antigravity CLI をインストール",
   "engineSetup.installClassicRuntime": "Classic runtime をインストール",
