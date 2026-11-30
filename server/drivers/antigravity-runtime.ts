@@ -6,10 +6,8 @@
 //     985-999 (a CLI needs no harness sibling, the hourly look at the channel,
 //     and keeping an installed CLI that is newer than the channel's).
 // Each account's CLI path chooses its runtime: `antigravity` the native CLI (what Switch to Google Antigravity CLI in
-// Settings saves, one way), `agy_acp_server` the pinned runtime (kept for configurations that already name it). With neither, a computer that has the pinned runtime keeps it and a new install takes the CLI, with the
-// pinned runtime as the fallback where the channel has no build or cannot be reached; OMB_ANTIGRAVITY_NATIVE_CLI=1 gives
-// such an account the CLI even where the pinned runtime is installed. Nothing removes the pinned runtime. A saved `agy`
-// path is never started.
+// Settings saves, one way), `agy_acp_server` the pinned runtime. An account that names neither uses Google's own installed
+// agy CLI where available; otherwise it uses the app's runtime.
 import { createHash, randomUUID } from "node:crypto";
 import {
   access,
@@ -19,6 +17,7 @@ import {
   open,
   readdir,
   readFile,
+  realpath,
   rename,
   rm,
   stat,
@@ -26,7 +25,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { constants } from "node:fs";
-import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 
 import { execFile } from "node:child_process";
 
@@ -35,6 +34,7 @@ import { liveCliCommands, outsideBoxOptions } from "../procs.ts";
 import { antigravityRuntimesRoot } from "../engine-roots.ts";
 import { extractZipMember, readZipDirectory } from "../zip-archive.ts";
 import { augmentedPath } from "../env-path.ts";
+import { serverMayRunFrom } from "../bot-box/program-trust.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import {
   resolveAntigravityReleaseAsset,
@@ -198,19 +198,23 @@ function versionProbeEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return probe;
 }
 
-/** The version a custom `antigravity` executable reports, when it is 1.5.0 or newer: only those serve ACP themselves. */
-async function nativeCliVersion(executablePath: string, env: NodeJS.ProcessEnv): Promise<string | null> {
-  const info = await stat(executablePath);
-  const stamp = `${info.size}:${info.mtimeMs}`;
-  const known = cliVersions.get(executablePath);
-  if (known?.stamp === stamp) return known.version;
+/** Antigravity CLI 1.5.0+ serves ACP itself. Standalone agy also has to accept the profile flags used for every session. */
+async function nativeCliVersion(executablePath: string, env: NodeJS.ProcessEnv, checkAcp = false): Promise<string | null> {
   // Security: the probe runs outside the bot box, so the program-trust rule decides whether it may run at all.
   const options = outsideBoxOptions(executablePath, { env: versionProbeEnv(env), timeout: CLI_VERSION_PROBE_MS, killSignal: "SIGKILL" as const, maxBuffer: 64 * 1024, windowsHide: true, encoding: "utf8" as const });
-  const output = await new Promise<string>((done) => {
-    execFile(executablePath, ["--version"], options, (error, stdout, stderr) => done(error ? "" : `${stdout}\n${stderr}`));
+  const info = await stat(executablePath);
+  const stamp = `${info.ino}:${info.size}:${info.mtimeMs}`;
+  const known = cliVersions.get(executablePath);
+  if (known?.stamp === stamp) return known.version;
+  const probe = (args: string[]) => new Promise<string>((done) => {
+    execFile(executablePath, args, options, (error, stdout, stderr) => done(error ? "" : `${stdout}\n${stderr}`));
   });
-  const triple = parseVersionTriple(output);
-  const version = triple && versionAtLeast(triple, [1, 5, 0]) ? triple.join(".") : null;
+  const triple = parseVersionTriple(await probe(["--version"]));
+  let version = triple && versionAtLeast(triple, [1, 5, 0]) ? triple.join(".") : null;
+  if (version && checkAcp) {
+    const help = await probe(["acp", "--help"]);
+    if (!help.includes("--gemini-dir") || !help.includes("--app-data-dir")) version = null;
+  }
   if (cliVersions.size >= 32) cliVersions.delete(cliVersions.keys().next().value!);
   cliVersions.set(executablePath, { stamp, version });
   return version;
@@ -241,8 +245,44 @@ export function isAntigravityPinnedAlias(cli: string | undefined): boolean {
 
 const LEGACY_AGY = /(?:^|[\\/])agy(?:\.(?:cmd|bat|exe|ps1))?$/iu;
 
-/** Whether an instance with this CLI path runs the native CLI, or would once installed, told from files alone: unlike
- * resolving it, this starts no program. */
+/** Google's agy is a platform binary. Older agy paths can be shell or npm shims: never execute those for discovery. */
+async function nativeAgyExecutable(path: string): Promise<boolean> {
+  if (!(await executableFile(path))) return false;
+  const file = await open(path, "r");
+  try {
+    const header = Buffer.alloc(4);
+    if ((await file.read(header, 0, header.length, 0)).bytesRead !== header.length) return false;
+    if (process.platform === "win32") return header.readUInt16BE(0) === 0x4d5a;
+    const magic = header.readUInt32BE(0);
+    if (process.platform === "darwin") return magic === 0xcffaedfe || magic === 0xcafebabe || magic === 0xcafebabf;
+    return process.platform === "linux" && magic === 0x7f454c46;
+  } finally {
+    await file.close();
+  }
+}
+
+/** The user's agy CLI, either at the official installer location or at an explicitly selected path. */
+export async function resolveSystemAntigravityCli(env: NodeJS.ProcessEnv, cli?: string): Promise<AntigravityRuntime | null> {
+  if (!ANTIGRAVITY_NATIVE_CLI) return null;
+  const name = process.platform === "win32" ? "agy.exe" : "agy";
+  let executablePath = cli?.trim() ?? "";
+  const automatic = !executablePath || executablePath === "agy" || executablePath.toLowerCase() === name;
+  if (automatic) {
+    const home = process.platform === "win32" ? env.LOCALAPPDATA : env.HOME;
+    if (!home || !isAbsolute(home)) return null;
+    executablePath = join(home, process.platform === "win32" ? "agy" : ".local", "bin", name);
+    if (!serverMayRunFrom(executablePath)) return null;
+  } else if (!isAbsolute(executablePath) || basename(executablePath).toLowerCase() !== name) {
+    return null;
+  }
+  if (!(await nativeAgyExecutable(executablePath))) return null;
+  if (automatic && !serverMayRunFrom(await realpath(executablePath))) return null;
+  if (!automatic && await executableFile(join(dirname(executablePath), executableNames().harness))) return null;
+  const version = await nativeCliVersion(executablePath, env, true);
+  return version ? { executablePath, harnessPath: null, source: automatic ? "path" : "override", version } : null;
+}
+
+/** Whether the account uses the native CLI's sign-in format, including a compatible system installation. */
 export async function antigravityPathRunsNativeCli(cli: string | undefined, env: NodeJS.ProcessEnv, baseDir = DATA_DIR): Promise<boolean> {
   const override = cli?.trim();
   if (isAntigravityNativeAlias(override)) return true;
@@ -280,6 +320,10 @@ export async function resolveAntigravityRuntime(
   const nativeDefault = !pinnedOnly && (options.nativeByDefault ?? antigravityNativeByDefault());
   const legacyCli = override !== undefined && LEGACY_AGY.test(override);
   const native = isAntigravityNativeAlias(override);
+  if (nativeDefault || (override && isAbsolute(override))) {
+    const external = await resolveSystemAntigravityCli(env, override);
+    if (external) return external;
+  }
   if (override && override !== "agy" && !native && !pinnedOnly) {
     for (const candidate of pathCandidates(override, env)) {
       const found = await externalRuntime(candidate, "override", env);
@@ -313,7 +357,7 @@ export async function resolveAntigravityRuntime(
   }
   if (!antigravityManagedInstallAvailable()) {
     throw new AntigravitySetupError(legacyCli
-      ? `Antigravity no longer runs the agy command, and Google does not publish its official runtime for ${process.platform}-${process.arch}. Set the custom executable path to ${names.executable}, with ${names.harness} in the same folder.`
+      ? `No compatible agy CLI was found, and Google does not publish its official runtime for ${process.platform}-${process.arch}. Set the custom executable path to ${names.executable}, with ${names.harness} in the same folder.`
       : `Google does not publish an Antigravity runtime for ${process.platform}-${process.arch}. Set a custom executable path.`);
   }
   if (!asset && !nativeDefault) {

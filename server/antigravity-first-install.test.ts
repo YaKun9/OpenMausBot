@@ -73,9 +73,9 @@ async function updaterFor(baseDir: string, served: Awaited<ReturnType<typeof cha
   const { createEngineUpdater } = await import("./engine-updates.ts");
   const lines: string[] = [];
   let changed = 0;
-  const managed = antigravityManagedRuntime(() => [], {
+  const managed = antigravityManagedRuntime(() => [{ cli: "agy", inUse: options.wanted === true }], {
     baseDir, fetchImpl: served.fetchImpl, cliRelease: served.asset, latest: async () => served.asset, validate: async () => {},
-    wanted: () => options.wanted === true, changed: () => { changed += 1; }, env: { PATH: "" },
+    changed: () => { changed += 1; }, env: { HOME: baseDir, PATH: "" },
     ...(options.cliFirst === undefined ? {} : { cliFirst: options.cliFirst }),
   });
   const updater = createEngineUpdater({
@@ -120,6 +120,22 @@ describe.skipIf(WINDOWS)("the engine updater on a computer with no Antigravity r
   it("installs Google's CLI when an Antigravity account is in use here, with the server not opted in", async () => {
     const baseDir = folder();
     const served = await channel();
+    const { antigravityManagedRuntime } = await import("./engine-updates-host.ts");
+    const runtime = await import("./drivers/antigravity-runtime.ts");
+    const executablePath = join(baseDir, ".local", "bin", "agy");
+    const probe = vi.spyOn(runtime, "resolveSystemAntigravityCli").mockImplementation(async (_env, cli) =>
+      cli === "agy" || cli === executablePath ? { executablePath, harnessPath: null, version: "1.5.8", source: "path" } : null);
+    const accounts = [{ cli: "agy", inUse: true }, { cli: executablePath, inUse: true }];
+    const managed = antigravityManagedRuntime(() => accounts, { baseDir, cliFirst: true, env: { HOME: baseDir, PATH: "" } });
+    try {
+      expect(await managed.older()).toBeNull();
+      accounts.push({ cli: "agy_acp_server", inUse: true });
+      expect(await managed.older()).toBeNull();
+      accounts.push({ cli: "antigravity", inUse: true });
+      expect(await managed.older()).toEqual({ version: "none", channel: "native", first: true });
+    } finally {
+      probe.mockRestore();
+    }
     const { updater, lines } = await updaterFor(baseDir, served, { cliFirst: false, wanted: true });
     await updater.check();
     expect(lines).toEqual(["Engine update: Antigravity 1.5.8 installed"]);
@@ -135,7 +151,7 @@ describe.skipIf(WINDOWS)("the engine updater on a computer with no Antigravity r
     const slow = (async (url: string | URL | Request) => { await held; return served.fetchImpl(url); }) as typeof fetch;
     const { antigravityManagedRuntime } = await import("./engine-updates-host.ts");
     const runtime = await import("./drivers/antigravity-runtime.ts");
-    const managed = antigravityManagedRuntime(() => [], { baseDir, fetchImpl: slow, cliRelease: served.asset, validate: async () => {}, wanted: () => true, cliFirst: false, env: { PATH: "" } });
+    const managed = antigravityManagedRuntime(() => [{ cli: "agy", inUse: true }], { baseDir, fetchImpl: slow, cliRelease: served.asset, validate: async () => {}, cliFirst: false, env: { HOME: baseDir, PATH: "" } });
     const updaterInstall = managed.install("native");
     await vi.waitFor(() => expect(runtime.antigravityInstallRunning(baseDir)).toBe(true));
     const cardInstall = runtime.installAntigravityRuntime({ baseDir, fetchImpl: served.fetchImpl, cliRelease: served.asset, validate: async () => {} });
@@ -164,12 +180,12 @@ describe.skipIf(!pinned || WINDOWS)("the engine updater on a computer with the C
 
 describe("whether Antigravity is in use on a server", () => {
   it("does not count the account every home lists, and counts an added account, the CLI path, or a bot, task or default on it", async () => {
-    const { antigravityInUse } = await import("./engine-updates-host.ts");
+    const { antigravityUpdateAccounts } = await import("./engine-updates-host.ts");
     const fleet = { claude: { driver: "claudeAgent" }, antigravity: { driver: "antigravityAgent" } };
-    expect(antigravityInUse(fleet, [undefined, { instanceId: "claude" }])).toBe(false);
-    expect(antigravityInUse({ ...fleet, antigravity: { driver: "antigravityAgent", config: { cli: "agy_acp_server" } } }, [])).toBe(false);
-    expect(antigravityInUse({ ...fleet, antigravity: { driver: "antigravityAgent", config: { cli: "antigravity" } } }, [])).toBe(true);
-    expect(antigravityInUse({ ...fleet, "antigravity-work": { driver: "antigravityAgent" } }, [])).toBe(true);
-    expect(antigravityInUse(fleet, [{ instanceId: "antigravity" }])).toBe(true);
+    expect(antigravityUpdateAccounts(fleet, [undefined, { instanceId: "claude" }]).some(account => account.inUse)).toBe(false);
+    expect(antigravityUpdateAccounts({ ...fleet, antigravity: { driver: "antigravityAgent", config: { cli: "agy_acp_server" } } }, []).some(account => account.inUse)).toBe(false);
+    expect(antigravityUpdateAccounts({ ...fleet, antigravity: { driver: "antigravityAgent", config: { cli: "antigravity" } } }, []).some(account => account.inUse)).toBe(true);
+    expect(antigravityUpdateAccounts({ ...fleet, "antigravity-work": { driver: "antigravityAgent" } }, []).some(account => account.inUse)).toBe(true);
+    expect(antigravityUpdateAccounts(fleet, [{ instanceId: "antigravity" }]).some(account => account.inUse)).toBe(true);
   });
 });

@@ -54,6 +54,7 @@ import {
   antigravityPathRunsNativeCli,
   installAntigravityRuntime,
   resolveAntigravityRuntime,
+  resolveSystemAntigravityCli,
   type AntigravityRuntime,
 } from "./antigravity-runtime.ts";
 import { ANTIGRAVITY_NATIVE_CLI } from "./antigravity-cli-install.ts";
@@ -178,7 +179,7 @@ const support: AcpSupport = {
   // Named for what people look for: Google moved personal Gemini subscriptions (free, AI Pro, AI Ultra) from Gemini CLI to Antigravity on 2026-06-18.
   displayName: "Google Gemini (Antigravity)",
   get models() { return currentEngineCatalog("antigravity"); },
-  defaultCli: "agy", // migration alias: resolveAntigravityRuntime treats it as managed
+  defaultCli: "agy",
   nativeSource: "antigravity.acp",
   loginNote: "Antigravity needs a Google account — choose Sign in with Google in engine setup",
   install: {
@@ -302,7 +303,7 @@ const support: AcpSupport = {
         // A CLI that could not answer leaves `authenticated` out, which no caller reads as signed out.
         const authenticated = await nativeSignedIn(instanceId, runtime, profile).catch(() => undefined);
         const account = authenticated ? await antigravityAccount(antigravityCliTokenPath(instanceId)) : undefined;
-        return { state: "available", version: runtime.version, nativeCli: true, ...(authenticated === undefined ? {} : { authenticated }), ...(account ? { account } : {}) };
+        return { state: "available", version: runtime.version, nativeCli: true, ...(runtime.source !== "managed" ? { externalCli: true as const } : {}), ...(authenticated === undefined ? {} : { authenticated }), ...(account ? { account } : {}) };
       }
       return {
         state: "available",
@@ -447,6 +448,7 @@ export const AntigravityDriver: ProviderDriver<AcpConfig> = {
             installRuntime: async () => {
               installFailure = undefined;
               try {
+                if (await resolveSystemAntigravityCli(environmentNow(), input.config.cli)) return;
                 await installAntigravityRuntime({
                   validate: validateAntigravityRuntime,
                   native: isAntigravityNativeAlias(input.config.cli),

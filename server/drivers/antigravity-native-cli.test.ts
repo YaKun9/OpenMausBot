@@ -1,5 +1,6 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,6 +11,7 @@ import { distrustHomePrograms } from "../bot-box/program-trust.ts";
 import { ensureDirs } from "../config.ts";
 import type { ProviderInstance } from "../contracts.ts";
 import { antigravityRuntimesRoot } from "../engine-roots.ts";
+import { installFakeManagedCli } from "../testing/antigravity-native-fixture.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { recordEvents } from "../testing/events.ts";
 import {
@@ -352,7 +354,7 @@ describe("the updater with an agy instance and an antigravity instance on one ma
 
     const { fetchImpl, asked } = serving([newer]);
     const lines: string[] = [];
-    const managed = antigravityManagedRuntime(() => ["agy", "antigravity"], { baseDir, fetchImpl, cliRelease: newer.asset, latest: async () => newer.asset, validate: async () => {} });
+    const managed = antigravityManagedRuntime(() => [{ cli: "agy", inUse: true }, { cli: "antigravity", inUse: true }], { baseDir, fetchImpl, cliRelease: newer.asset, latest: async () => newer.asset, validate: async () => {} });
     const updater = createEngineUpdater({
       plans: [{ driverKind: "antigravityAgent", name: "Antigravity", pin: { target: pinned.version, minimum: pinned.version }, managed }],
       baseDir, statePath: join(folder(), "state.json"), turnRunning: () => false, log: (line) => lines.push(line), liveCommands: () => [],
@@ -383,7 +385,7 @@ describe("starting the native CLI", () => {
     expect(pair.environment.ANTIGRAVITY_HARNESS_PATH).toBe("/r/localharness_external");
   });
 
-  it("knows the CLI by its names and by the name it gives itself", () => {
+  it("recognizes the managed CLI name and the native ACP server identity", () => {
     for (const name of ["antigravity", "/usr/local/bin/antigravity", "C:\\Tools\\Antigravity.exe"]) expect(isAntigravityCliName(name)).toBe(true);
     for (const name of ["agy", "/opt/homebrew/bin/agy", "C:\\Tools\\agy.exe", "agy.cmd", "agy_acp_server.par", "antigravity-acp", "/antigravity/custom"]) expect(isAntigravityCliName(name)).toBe(false);
     const initialized = (name: string) => ({
@@ -421,17 +423,51 @@ describe.skipIf(WINDOWS)("a native CLI set as the engine's own path", () => {
     return instance;
   }
 
-  it("is taken as the CLI only from 1.5.0 on, and a saved agy path is never started", async () => {
+  it("resolves the installed agy and explicit native paths, keeps the managed alias, and skips old agy scripts", async () => {
     const fake = cli();
     await expect(resolveAntigravityRuntime(fake.executable, { ...process.env, FAKE_ACP_VERSION: "1.5.7" }))
       .resolves.toEqual({ executablePath: fake.executable, harnessPath: null, source: "override", version: "1.5.7" });
     const old = cli();
     await expect(resolveAntigravityRuntime(old.executable, { ...process.env, FAKE_ACP_VERSION: "antigravity 1.4.9" }, folder()))
       .rejects.toThrow(/custom Antigravity ACP executable/u);
+    const home = folder(), baseDir = folder(), bin = join(home, ".local", "bin"), agy = join(bin, "agy");
+    mkdirSync(bin, { recursive: true });
+    execFileSync("cc", ["-x", "c", "-", "-o", agy], { input: `
+#include <stdio.h>
+#include <string.h>
+int main(int argc, char **argv) {
+  if (argc == 2 && strcmp(argv[1], "--version") == 0) return puts("1.5.20") < 0;
+  if (argc == 3 && strcmp(argv[1], "acp") == 0 && strcmp(argv[2], "--help") == 0)
+    return puts("Usage: agy acp --gemini-dir DIR --app-data-dir DIR") < 0;
+  return 1;
+}
+` });
     const directory = folder(), started = join(directory, "started"), legacy = join(directory, "agy");
-    writeFileSync(legacy, `#!/bin/sh\ntouch ${JSON.stringify(started)}\necho 1.5.7\n`);
+    writeFileSync(legacy, `#!/bin/sh\n: > ${JSON.stringify(started)}\necho 1.5.7\n`);
     chmodSync(legacy, 0o755);
-    await expect(resolveAntigravityRuntime(legacy, { PATH: "" }, folder())).rejects.toThrow();
+    const env = { HOME: home, PATH: directory };
+    const managed = { executablePath: installFakeManagedCli(baseDir), harnessPath: null, source: "managed", version: "1.5.14" };
+    for (const path of [undefined, "agy"]) {
+      await expect(resolveAntigravityRuntime(path, env, baseDir))
+        .resolves.toEqual({ executablePath: agy, harnessPath: null, source: "path", version: "1.5.20" });
+    }
+    await expect(resolveAntigravityRuntime(agy, env, baseDir))
+      .resolves.toEqual({ executablePath: agy, harnessPath: null, source: "override", version: "1.5.20" });
+    await expect(resolveAntigravityRuntime("antigravity", env, baseDir)).resolves.toEqual(managed);
+    await expect(resolveAntigravityRuntime("agy_acp_server", env, baseDir)).rejects.toThrow();
+    distrustHomePrograms(home);
+    try {
+      await expect(resolveAntigravityRuntime("agy", env, baseDir)).resolves.toEqual(managed);
+    } finally {
+      distrustHomePrograms(null);
+    }
+    rmSync(agy);
+    symlinkSync(process.execPath, agy);
+    await expect(resolveAntigravityRuntime("agy", env, baseDir)).resolves.toEqual(managed);
+    rmSync(agy);
+    copyFileSync(legacy, agy);
+    await expect(resolveAntigravityRuntime("agy", env, baseDir)).resolves.toEqual(managed);
+    await expect(resolveAntigravityRuntime(legacy, env, folder())).rejects.toThrow();
     expect(existsSync(started)).toBe(false);
   });
 

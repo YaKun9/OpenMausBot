@@ -29,7 +29,8 @@ export const ANTIGRAVITY_NATIVE_CLI_ENV = "OMB_ANTIGRAVITY_NATIVE_CLI";
 /** `OMB_ANTIGRAVITY_NATIVE_CLI=1` in the server's environment, read at start: an account whose CLI path names no runtime
  * (none, or `agy`) runs the native CLI even where the pinned runtime is installed, and the engine updater installs the
  * CLI there. An account whose path names a runtime keeps it; nothing is removed. Off (the default), such an account
- * keeps the pinned runtime where it is installed, and only a new install takes the CLI. */
+ * keeps the pinned runtime where it is installed, and only a new install takes the CLI. A compatible system agy is
+ * preferred over either automatic managed choice. */
 export const ANTIGRAVITY_CLI_FIRST = process.env[ANTIGRAVITY_NATIVE_CLI_ENV] === "1";
 
 /** Where the CLI keeps a Google sign-in, under `<profile>/antigravity-acp/`, when it does not use the OS keyring (which
@@ -71,9 +72,7 @@ export interface AntigravityCliInstallOptions {
   platform?: NodeJS.Platform;
 }
 
-/** Antigravity CLI 1.5.0+ serves ACP itself (`agy acp`), so it has no `localharness_external` sibling. A custom path
- * counts as that CLI only under the name `antigravity`: a saved `agy` path is the retired CLI's, which the pinned
- * runtime replaces without the program at that path ever being started. */
+/** Google's Unix release archive calls the native executable `antigravity`; its installer exposes it as `agy`. */
 export function isAntigravityCliName(...candidates: readonly string[]): boolean {
   return candidates.some((candidate) => /^antigravity(?:\.exe)?$/iu.test(candidate.split(/[\\/]/u).at(-1) ?? ""));
 }

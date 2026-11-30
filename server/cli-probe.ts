@@ -11,9 +11,13 @@ type CliTestResult = { ok: boolean; version?: string; message?: string; install?
 export async function testCliBinary(cli: string, driver: (typeof BUILT_IN_DRIVERS)[number] | undefined): Promise<CliTestResult> {
   if (driver?.driverKind === "antigravityAgent") {
     const antigravity = await import("./drivers/antigravity-runtime.ts");
-    if (antigravity.isAntigravityNativeAlias(cli) || antigravity.isAntigravityPinnedAlias(cli)) {
-      const appInstalled = await antigravity.resolveAntigravityRuntime(cli, cliProbeEnvironment()).catch(() => null);
-      return { ok: true, ...(appInstalled?.version ? { version: appInstalled.version } : {}) };
+    try {
+      const runtime = await antigravity.resolveAntigravityRuntime(cli, cliProbeEnvironment());
+      return { ok: true, ...(runtime.version ? { version: runtime.version } : {}) };
+    } catch (error) {
+      if (!(error instanceof antigravity.AntigravitySetupError)) throw error;
+      if (antigravity.isAntigravityNativeAlias(cli) || antigravity.isAntigravityPinnedAlias(cli)) return { ok: true };
+      return { ok: false, message: error.message, ...(driver.install ? { install: clientInstall(driver.install) } : {}) };
     }
   }
   return runVersion(cli, driver);
