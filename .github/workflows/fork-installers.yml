@@ -76,6 +76,7 @@ jobs:
       OPENMAUSBOT_CUA_ARCHES: ${{ matrix.arch }}
       OPENMAUSBOT_CUA_ARCHES_PARTIAL: "1"
       NODE_OPTIONS: --max-old-space-size=4096
+      FORK_SIGNING_SHA1: C0DA38FBF543F4A6278BF8F7017C36680370F4A6
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -90,19 +91,47 @@ jobs:
       - run: pnpm package:prepare
       - run: pnpm build:speech
       - run: pnpm build:cua
-      - name: Build the DMG
+      - name: Import the fork signing identity
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: pnpm exec electron-builder --mac dmg --${{ matrix.arch }} --publish never -c.mac.identity=-
+          FORK_MAC_CERT_P12_BASE64: ${{ secrets.FORK_MAC_CERT_P12_BASE64 }}
+          FORK_MAC_CERT_PASSWORD: ${{ secrets.FORK_MAC_CERT_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          keychain="$RUNNER_TEMP/fork-signing.keychain-db"
+          password=$(uuidgen)
+          p12="$RUNNER_TEMP/fork-signing.p12"
+          cert="$RUNNER_TEMP/fork-signing.pem"
+          trap 'rm -f "$p12"' EXIT
+          printf '%s' "$FORK_MAC_CERT_P12_BASE64" | base64 --decode > "$p12"
+          security create-keychain -p "$password" "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 7200 "$keychain"
+          security import "$p12" -k "$keychain" -P "$FORK_MAC_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain"
+          security find-certificate -p "$keychain" > "$cert"
+          actual=$(openssl x509 -in "$cert" -outform DER | shasum -a 1 | awk '{print toupper($1)}')
+          [[ "$actual" == "$FORK_SIGNING_SHA1" ]]
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$cert"
+          security find-identity -v -p codesigning "$keychain" | grep -F "$FORK_SIGNING_SHA1"
+          echo "CSC_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+      - name: Build the DMG
+        run: pnpm exec electron-builder --mac dmg --${{ matrix.arch }} --publish never -c.mac.identity="$FORK_SIGNING_SHA1" -c.forceCodeSigning=true
       - name: Verify the installer and bundled runtime
         env:
           APP: release/${{ matrix.app_dir }}/OpenMausBot.app
           CPU: ${{ matrix.cpu }}
+          DMG: release/OpenMausBot-${{ needs.plan.outputs.version }}-${{ matrix.arch }}.dmg
         run: |
           test "$(uname -m)" = "$CPU"
           test "$(lipo -archs "$APP/Contents/MacOS/OpenMausBot")" = "$CPU"
-          codesign --verify --deep --strict "$APP"
-          hdiutil verify release/*-${{ matrix.arch }}.dmg
+          requirement="certificate leaf = H\"$FORK_SIGNING_SHA1\""
+          codesign --verify --deep --strict -R="$requirement" "$APP"
+          codesign --verify --strict -R="$requirement" "$APP/Contents/Resources/cua-driver"
+          codesign --verify --strict -R="$requirement" "$APP/Contents/Resources/OpenMausBot Speech.app"
+          codesign --verify --strict -R="$requirement" "$DMG"
+          hdiutil verify "$DMG"
           resources="$PWD/$APP/Contents/Resources"
           node scripts/check-module-scopes.mjs "$resources"
           node scripts/smoke-browser-bundle.mjs --resources "$resources"
@@ -281,7 +310,7 @@ jobs:
           fi
           [[ "$ref" == "$SHA" ]]
 
-          notes=$(printf 'Fork test installers built from %s.\n\nmacOS: ad hoc signed, not notarized. Windows: unsigned. Download and install manually.\n' "$SHA")
+          notes=$(printf 'Fork test installers built from %s.\n\nmacOS: signed with the YaKun9 OpenMausBot fork certificate (self-signed, not notarized). Windows: unsigned. Download and install manually.\n' "$SHA")
           gh release create "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --draft --prerelease --latest=false --title "$TAG" --notes "$notes"
 
