@@ -76,8 +76,8 @@ pair    a new pairing code for the running server, with its link and QR
         (--phone: chat and approvals only; --ttl keeps it open up to 24h,
         still single use)
 devices lists paired devices; "devices revoke ID" signs one out
-account login signs this machine in to an OpenMausBot account (an emailed
-        code) and reserves its public address for --tunnel; with --relay it
+account login signs this machine in to the control plane you set in
+        OMB_CONTROL_PLANE_URL and reserves its public address for --tunnel; with --relay it
         reserves none, for serve --relay. account logout releases that
         address and signs out. account status: the running server, the
         address others reach it at, and whether that address answers as it

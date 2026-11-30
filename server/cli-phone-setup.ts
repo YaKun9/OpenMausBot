@@ -1,4 +1,5 @@
 // Phone onboarding only chooses a route; the caller starts, verifies and stops it, and mints or cancels its pairing code.
+import { resolveCompanionControlPlaneURL } from "../electron/companion-account-service.mjs";
 import type { CliOptions } from "./cli.ts";
 import { SetupCancelled, type SetupIo } from "./cli-prompts.ts";
 
@@ -36,6 +37,7 @@ export async function runPhoneSetup(
   io: SetupIo,
   deps: PhoneSetupDependencies,
 ): Promise<PhoneSetupResult> {
+  const controlPlane = resolveCompanionControlPlaneURL();
   const skip = (): PhoneSetupResult => ({ options });
   const selected = (phone: PhoneKind, route: Partial<CliOptions> = {}): PhoneSetupResult => ({
     options: { ...options, ...route, client: true, pair: true }, phone,
@@ -63,7 +65,10 @@ export async function runPhoneSetup(
     ], 0);
     if (device === 0) return skip();
     const phone: PhoneKind = device === 1 ? "ios" : "android";
-    if (options.tunnel) return await signIn() ? selected(phone) : skip();
+    if (options.tunnel) {
+      if (!controlPlane) throw new Error("Set OMB_CONTROL_PLANE_URL to the HTTPS origin of your control plane.");
+      return await signIn() ? selected(phone) : skip();
+    }
     if (options.tailscale) {
       io.log("Keep Tailscale connected on both this computer and your phone, on the same tailnet.");
       return selected(phone);
@@ -76,23 +81,25 @@ export async function runPhoneSetup(
     io.log("This server listens only on this computer. A localhost or LAN-IP link will not connect your phone.");
     let back = false;
     while (!back) {
-      const route = await io.choose("How should your phone reach this computer?", [
-        "Managed HTTPS address — protected by pairing",
-        "Existing Tailscale — only your tailnet",
-        "Existing HTTPS address — advanced",
-        "Back to phone choice",
-        "Skip for now",
-      ], 4);
-      if (route === 4) return skip();
-      if (route === 3) { back = true; continue; }
-      if (route === 0) {
+      const choices = [
+        ...(controlPlane ? [{ route: "tunnel", label: "Managed HTTPS address — protected by pairing" }] : []),
+        { route: "tailscale", label: "Existing Tailscale — only your tailnet" },
+        { route: "https", label: "Existing HTTPS address — advanced" },
+        { route: "back", label: "Back to phone choice" },
+        { route: "skip", label: "Skip for now" },
+      ];
+      const choice = await io.choose("How should your phone reach this computer?", choices.map(item => item.label), choices.length - 1);
+      const { route } = choices[choice]!;
+      if (route === "skip") return skip();
+      if (route === "back") { back = true; continue; }
+      if (route === "tunnel") {
         io.log("This creates a public HTTPS endpoint through Cloudflare. Chat and settings require device pairing; the sign-in page and basic server identity are public.");
         io.log("Starting it may download the Cloudflare connector. It stays active while OpenMausBot runs; stop OpenMausBot to close the connection.");
         if (!await io.confirm("Allow this managed public endpoint and connector download?", false)) continue;
         if (!await signIn()) return skip();
         return selected(phone, { tunnel: true, tailscale: false, publicUrl: undefined });
       }
-      if (route === 1) {
+      if (route === "tailscale") {
         io.log("Tailscale must already be installed and signed in on this computer and phone, with HTTPS certificates enabled for the tailnet.");
         if (!await io.confirm("Allow OpenMausBot to serve HTTPS to your tailnet while it runs?", false)) continue;
         return selected(phone, { tailscale: true, tunnel: false, publicUrl: undefined });

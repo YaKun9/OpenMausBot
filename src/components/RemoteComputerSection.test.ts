@@ -42,9 +42,9 @@ describe("self-hosted server pairing links", () => {
 });
 
 describe("remote connection Settings", () => {
-  const render = (ogb?: unknown) => {
+  const render = (ogb?: unknown, locale: "en" | "zh" = "en") => {
     vi.stubGlobal("window", { ogb });
-    setLocale("en");
+    setLocale(locale);
     return renderToStaticMarkup(createElement(RemoteComputerSection));
   };
   const environments = { addFromLink: vi.fn() };
@@ -77,7 +77,11 @@ describe("remote connection Settings", () => {
     expect(html).toContain("Companion address");
     expect(html).toContain("Six-digit companion code");
     expect(html).toContain('placeholder="000000"');
-    expect(html).toContain("managed MausBot HTTPS address");
+    expect(html).toContain('placeholder="computer.tailnet.ts.net"');
+    expect(html).not.toContain("managed MausBot HTTPS address");
+    const chinese = render({ remoteClient: { active: false } }, "zh");
+    expect(chinese).toContain("以 .ts.net 结尾的完整 Tailscale 名称");
+    expect(chinese).not.toContain("HTTPS 地址");
     expect(html).toContain("Tailscale name ending in .ts.net");
     expect(html).not.toContain("<select");
     expect(html).not.toContain("Server pairing link");

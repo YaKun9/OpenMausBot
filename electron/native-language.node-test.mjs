@@ -4,7 +4,6 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import test from "node:test";
 import vm from "node:vm";
-import { createCloudAccountClient as cloudAccountClient } from "./cloud-account.mjs";
 import { createDesktopPrefs, createDesktopText, relabelDesktop } from "./desktop-prefs.mjs";
 import { createActivityWindow } from "./lending-activity-window.mjs";
 import { createLendingIndicator } from "./lending-indicator.mjs";
@@ -15,23 +14,18 @@ const environments = require("./environments.cjs");
 const { createNativeText } = require("./native-text.cjs");
 const MAIN = readFileSync(new URL("./main.mjs", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
-test("main's Cloud account factory keeps the same client in the current app language", async () => {
+test("main uses the active desktop language for its native UI", () => {
   const prefs = createDesktopPrefs({ read: () => ({ language: "en" }), write: () => assert.fail("unexpected preference write") });
   const initialization = MAIN.match(/^const nativeText = .+$/m)?.[0];
-  assert.ok(initialization, "main initializes its native text and Cloud account factory");
-  const { text, createClient } = vm.runInNewContext(`${initialization}\n({ text: nativeText, createClient: createCloudAccountClient })`, {
-    app: { isReady: () => true, getLocale: () => "en" },
-    createDesktopText: app => createDesktopText(app, prefs), cloudAccountClient,
+  assert.ok(initialization);
+  const { nativeText, nativeT } = vm.runInNewContext(`${initialization}\n({ nativeText, nativeT })`, {
+    app: { isReady: () => true, getLocale: () => "en" }, createDesktopText: app => createDesktopText(app, prefs),
   });
-  const client = createClient({
-    store: {}, platform: "darwin", deviceName: "Test computer", appVersion: "1.0.0",
-    fetch: () => assert.fail("unexpected Cloud request"),
-  });
-  await assert.rejects(client.pairHome(), { message: "My Cloud is not ready to connect yet." });
-  text.set("pt-br");
-  await assert.rejects(client.pairHome(), { message: "Ainda não é possível se conectar ao Cloud." });
-  text.set("en");
-  await assert.rejects(client.pairHome(), { message: "My Cloud is not ready to connect yet." });
+  const english = nativeT("native.common.cancel");
+  nativeText.set("pt-br");
+  assert.notEqual(nativeT("native.common.cancel"), english);
+  nativeText.set("en");
+  assert.equal(nativeT("native.common.cancel"), english);
 });
 
 test("main's activity window follows the shown Chinese language without a saved preference on an English OS", () => {

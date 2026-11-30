@@ -41,9 +41,10 @@ function dependencies() {
 }
 
 beforeEach(() => {
+  vi.stubEnv("OMB_CONTROL_PLANE_URL", "https://accounts.example.org");
   vi.stubGlobal("fetch", vi.fn(() => { throw new Error("Phone setup fixtures must not use the network"); }));
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 describe("phone origin validation", () => {
   it.each([
@@ -77,6 +78,13 @@ describe("optional phone setup", () => {
     expect(result).toEqual({ options });
     expect(result.options).toBe(options);
     expect(ui.io.choose).toHaveBeenCalledWith("Use OpenMausBot on your phone?", expect.any(Array), 0);
+    vi.stubEnv("OMB_CONTROL_PLANE_URL", "");
+    const local = prompts({ choices: [1, 3] });
+    expect(await runPhoneSetup(options, local.io, deps)).toEqual({ options });
+    expect(vi.mocked(local.io.choose).mock.calls[1]?.[1]).toEqual([
+      "Existing Tailscale — only your tailnet", "Existing HTTPS address — advanced", "Back to phone choice", "Skip for now",
+    ]);
+    local.consumed();
     expect(deps.accountReady).not.toHaveBeenCalled();
     expect(deps.login).not.toHaveBeenCalled();
     ui.consumed();

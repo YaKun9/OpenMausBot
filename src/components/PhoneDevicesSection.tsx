@@ -191,7 +191,7 @@ const ROUTE_LINE = { wifi: "phone.reach.wifiLine", relay: "phone.reach.anywhereL
 function RouteRow({ c, state, route, blocked, onSignIn }: { c: PhoneSetupController; state: CompanionState; route: "wifi" | "relay"; blocked: string | null; onSignIn?: () => void }) {
   const current = state.routes?.[route];
   // Anywhere needs a free MausBot sign-in: signed out, it stays in place, inert, with the way to sign in under it.
-  const needsSignIn = route === "relay" && c.account?.available !== false && c.account?.status !== "ready";
+  const needsSignIn = route === "relay" && c.account?.status !== "ready";
   if (needsSignIn && !current?.on && !blocked) {
     return (
       <SettingRow title={t(ROUTE_TEXT[route].name, { app: productName() })} subtitle={t(ROUTE_LINE[route])} inertText={t("phone.pair.needsSignInLine", { app: productName() })}
@@ -259,7 +259,7 @@ export type PairAsk = "https" | "sign-in" | null;
  */
 export function PairPhoneSteps({ c, state, ask = null, codeView }: { c: PhoneSetupController; state: CompanionState; ask?: PairAsk; codeView: ReactNode }) {
   const signedIn = c.account?.status === "ready";
-  const relayAvailable = c.account?.available !== false;
+  const relayAvailable = c.account?.available === true;
   const [picked, setPicked] = useState<ReadonlySet<PairRoute>>(() => new Set([signedIn && relayAvailable ? "relay" : "wifi"]));
   const pick = (route: PairRoute, on: boolean) => setPicked((now) => {
     const next = new Set(now);
@@ -366,7 +366,8 @@ export function ReachSection({ c, state, simple, moreWaysAsked, managedBy, onPai
   const hosted = state.endpoints?.find((endpoint) => endpoint.kind === "hosted");
   const anyRoute = companionRoutesOn(state);
   const httpsPeek = simple && moreWaysAsked && !httpsOn;
-  const httpsShown = (!simple || httpsOn || httpsPeek) && showHttpsAddressRow(state, c.account, companionBridge());
+  const managedRoutes = Boolean(c.account && c.account.problem !== "unconfigured");
+  const httpsShown = managedRoutes && (!simple || httpsOn || httpsPeek) && showHttpsAddressRow(state, c.account, companionBridge());
   if (!(showRoutes || state.devices.length > 0 || anyRoute || moreWaysAsked)) {
     return (
       <SettingsGroup label={t("phone.reach.title")} block="reach">
@@ -381,7 +382,7 @@ export function ReachSection({ c, state, simple, moreWaysAsked, managedBy, onPai
     <SettingsGroup label={t("phone.reach.title")} block="reach">
       <SettingsRows>
         <RouteRow c={c} state={state} route="wifi" blocked={managedBy} />
-        <RouteRow c={c} state={state} route="relay" blocked={managedBy} onSignIn={() => onPair("sign-in")} />
+        {managedRoutes && <RouteRow c={c} state={state} route="relay" blocked={managedBy} onSignIn={() => onPair("sign-in")} />}
         <SettingRow title={t("remote.keepAwake")} subtitle={t("phone.reach.awakeLine")} inert={!anyRoute ? t("remote.keepAwakeNeedsRoute") : undefined}>
           <Switch checked={state.keepAwake} aria-label={t("remote.keepAwakeAria")} disabled={c.busy || !anyRoute}
             onClick={() => void c.act((companion) => companion.keepAwake(!state.keepAwake))} />

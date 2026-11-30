@@ -503,17 +503,14 @@ test("only this computer's page and My Cloud's own page are answered", async () 
 
 test("main wires it to the one rule for this app's own pages, and the preload offers it to those pages only through main", () => {
   const main = readFileSync(join(HERE, "main.mjs"), "utf8");
+  assert.match(main, /powerChecked: async \(\) => false, computer:/);
   assert.match(main, /installPlacesTogether\(\{ ipcMain, asking: cloudPageAsking, /);
   assert.match(main, /desktopNotifications\.arrived\(\); placesTogether\.arrived\(\);/);
-  assert.match(main, /try \{ placesTogether\.scopeChanged\(\); \} catch \{\}/, "an account change or sign-out drops the lists at once");
   assert.match(main, /placesTogether\.navigated\(homeOfUrl\(url\)\)/);
-  assert.match(main, /const cloudAwakeNow = async \(\) => \{ const account = cloudAccount; if \(!account\) return false; if \(Date\.now\(\) - \(account\.state\(\)\.verifiedAt \?\? 0\) >= 5_000\) await account\.refresh\(\); return Date\.now\(\) - \(account\.state\(\)\.verifiedAt \?\? 0\) < 5_000; \};/);
-  assert.match(main, /awakeNow: async \(\) => \(await cloudAwakeNow\(\)\) && !cloudPower\.asleep\(\)/, "the Bots in two places card reads My Cloud only on a fresh awake");
-  assert.match(main, /powerChecked: cloudAwakeNow, computer:/, "the list asks the Admin just before each read of My Cloud");
   assert.match(main, /commands: \{ on: \(\) => sharingController\(\)\.terminalOn\(\), set: on => \(on \? lendingDialogs\.lendTerminal\(true, \(\) => sharingController\(\)\.lendTerminal\(true\)\) : sharingController\(\)\.lendTerminal\(false\)\) \}/,
     "the notice's commands switch reads lending itself and asks the icon menu's own question before turning it on");
   assert.match(main, /linkCommandsFact\.observe\(summary\); try \{ placesTogether\.commandsChanged\(summary\.terminal === true\); \} catch \{\} \}/, "and stays live while the notice is up");
-  assert.match(main, /chosen: \(\) => placesTogether\.chosen\(\), powerChecked: cloudAwakeNow, napped: \(\) => cloudPower\.hold\(\), proved: \(\) => cloudPower\.woke\(\), quietMs: START_QUIET_MS,/, "so does the link's first pairing on by default");
+  assert.match(main, /chosen: \(\) => placesTogether\.chosen\(\), powerChecked: async \(\) => false, napped: \(\) => cloudPower\.hold\(\), proved: \(\) => cloudPower\.woke\(\), quietMs: START_QUIET_MS,/, "the link cannot start pairing with an official account");
   assert.match(main, /computer: \(\) => togetherComputer\(\{ cloudHome: Boolean\(homeWindow\.cloudOrigin\(\)\), ownHome: Boolean\(ownHome\?\.origin\(\)\), frozen: cleanWorkspace\.marker\(\)\.frozen, profile: cleanWorkspace\.profile\(\), running: runningDataDir \}\)/, "the freeze marker counts before the home window knows My Cloud is home");
   assert.match(main, /focused: \(\) => powerMonitor\.getSystemIdleState\(60\) !== "locked" && Boolean\(mainWindow && !mainWindow\.isDestroyed\(\) && mainWindow\.isFocused\(\)\)/);
   assert.equal(main.match(/places-together:/g).length, 1, "main sends only that the list changed, never the list");

@@ -6,15 +6,11 @@ import { cloudWorkText, useNow } from "@/lib/cloud-work";
 import { CloudSetupSteps } from "./CloudSetupSteps";
 
 const MACHINE: Record<string, LocaleKey> = {
-  stopped: "cloudHome.stopped",
+  stopped: "cloudHome.stoppedTrial",
   "payment-problem": "cloudHome.paymentProblem",
   failed: "cloudHome.failed",
 };
 const UNREACHABLE: Record<string, LocaleKey> = { host: "cloudHome.unreachableHost", no_answer: "cloudHome.unreachable" };
-
-/** What the screen's one button does: sign in again, open the Plan page, look again, or, for a Cloud that isn't running, buy
- * it again, continue its checkout or update the card (each on the Cloud page in the browser, or its checkout reopened). */
-export type HomeAction = "sign-in" | "manage" | "retry" | "buy" | "continue" | "card";
 
 /** A day as this person reads it: "November 1", with the year once it isn't this one. */
 export function homeDay(at: number, now = Date.now()): string {
@@ -23,7 +19,7 @@ export function homeDay(at: number, now = Date.now()): string {
 }
 
 /** The words for what the window is waiting on, and whether the person has anything to press. */
-export function homeScreenText(view: HomeView | null, now = Date.now()): { title: string; body: string | null; reason: string | null; action: HomeAction | null; busy: boolean } {
+export function homeScreenText(view: HomeView | null, now = Date.now()): { title: string; body: string | null; reason: string | null; action: "retry" | null; busy: boolean } {
   // A team's Cloud is named; My Cloud keeps its own words.
   const name = view?.name ?? null;
   // An operation of the Admin's own has it down: what it is and when it is back, never "can't be reached"; nothing to press,
@@ -37,22 +33,20 @@ export function homeScreenText(view: HomeView | null, now = Date.now()): { title
   if (view?.screen === "offline") return { title: named("homeScreen.offline", "homeScreen.offlineNamed"), body: t("homeScreen.offlineBack"), action: "retry", busy: false,
     reason: view.cause === "network" && view.host ? t("homeScreen.offlineNetwork", { host: view.host }) : view.cause && Object.hasOwn(UNREACHABLE, view.cause) ? t(UNREACHABLE[view.cause]!)
       : view.retryAt && view.retryAt > now ? t("homeScreen.offlineWait", { time: new Intl.DateTimeFormat(activeLocale(), { timeStyle: "short" }).format(new Date(view.retryAt)) }) : view.reason ?? null };
-  if (view?.screen === "signin") return { title: named("homeScreen.signIn", "homeScreen.signInNamed"), body: t(view.other ? "homeScreen.signInOther" : "homeScreen.signInEnded"), reason: null, action: "sign-in", busy: false };
+  if (view?.screen === "signin") return { title: named("homeScreen.offline", "homeScreen.offlineNamed"), body: null, reason: null, action: null, busy: false };
   if (view?.screen === "plan" && view.member && view.machine !== "failed") return { title: named("homeScreen.plan", "homeScreen.planNamed"), body: t("cloudHome.stoppedMember"), reason: null, action: null, busy: false };
-  if (view?.screen === "plan") return { title: named("homeScreen.plan", "homeScreen.planNamed"), body: t(MACHINE[view.machine] ?? "cloudHome.failed"), reason: null, action: view.machine === "failed" ? null : "manage", busy: false };
+  if (view?.screen === "plan") return { title: named("homeScreen.plan", "homeScreen.planNamed"), body: t(MACHINE[view.machine] ?? "cloudHome.failed"), reason: null, action: null, busy: false };
   // A Cloud the Admin's list says isn't running: what it is in plain words, with its one fitting action.
   if (view?.screen === "ended") return { title: named("cloudHome.ended", "cloudHome.endedNamed"), body: view.deleteAt ? t("cloudHome.endedFiles", { date: homeDay(view.deleteAt, now) }) : null,
-    reason: null, action: "buy", busy: false };
-  if (view?.screen === "checkout") return { title: named("cloudHome.checkout", "cloudHome.checkoutNamed"), body: null, reason: null, action: "continue", busy: false };
-  if (view?.screen === "payment") return { title: named("cloudHome.payment", "cloudHome.paymentNamed"), body: t("cloudHome.paymentBody"), reason: null, action: "card", busy: false };
+    reason: null, action: null, busy: false };
+  if (view?.screen === "checkout") return { title: named("cloudHome.checkout", "cloudHome.checkoutNamed"), body: null, reason: null, action: null, busy: false };
+  if (view?.screen === "payment") return { title: named("cloudHome.payment", "cloudHome.paymentNamed"), body: null, reason: null, action: null, busy: false };
   if (view?.screen === "waking") return { title: t("homeScreen.waking"), body: null, reason: null, action: null, busy: true };
   if (view?.screen === "moving") return { title: named("homeScreen.moving", "homeScreen.movingNamed"), body: null, reason: null, action: null, busy: true };
   return { title: named("homeScreen.opening", "homeScreen.openingNamed"), body: null, reason: null, action: null, busy: true };
 }
 
-const BUTTON: Record<Exclude<HomeAction, "sign-in" | "manage">, LocaleKey> = {
-  retry: "cloudHome.tryAgain", buy: "cloudHome.buyAgain", continue: "cloudHome.continue", card: "cloudHome.updateCard",
-};
+
 
 /** Remove from list on this screen: asked first, in plain words; then the window goes on without that Cloud. */
 function RemoveFromList({ name, remove }: { name: string; remove: () => Promise<string> }) {
@@ -78,14 +72,7 @@ function RemoveFromList({ name, remove }: { name: string; remove: () => Promise<
   </div>;
 }
 
-/**
- * This computer's own screen in the desktop window while a place can't be shown (My Cloud once it is home, or asked for while
- * the Admin sets it up, a team's Cloud, or another Cloud of the person's own): why, in plain words, and at most one thing to
- * press: Sign in when this device's sign-in has ended, Try again when it didn't answer, or, for a Cloud that isn't running,
- * Buy again, Continue or Update your card, with Remove from list for one its owner may take off their list. It looks again by
- * itself (main's timer), when the network comes back and when the window comes to the front.
- */
-export function HomeScreen({ bridge, manage }: { bridge: HomeBridge; manage?: () => Promise<void> }) {
+export function HomeScreen({ bridge }: { bridge: HomeBridge }) {
   const [view, setView] = useState<HomeView | null>(null);
   const [failed, setFailed] = useState(false);
   // Try again is pressed once at a time: a held key or fast clicks never stack looks (main also keeps codes apart).
@@ -103,17 +90,12 @@ export function HomeScreen({ bridge, manage }: { bridge: HomeBridge; manage?: ()
   // The working screen's words follow the clock ("taking longer than usual" once its usual time passed).
   const text = homeScreenText(view, useNow(view?.screen === "working"));
   const act = (action: () => Promise<unknown>) => { setFailed(false); void action().catch(() => setFailed(true)); };
-  // Its checkout's page again when this app keeps it (the Cloud it is buying), else the Cloud page, where it can be paid.
-  const reopen = window.ogb?.cloudAdd?.reopen;
-  const run: Partial<Record<HomeAction, () => Promise<unknown>>> = {
-    retry: () => {
-      if (pressing.current) return Promise.resolve();
-      pressing.current = true; setTrying(true);
-      return bridge.retry(true).then((next) => setView(next)).finally(() => { pressing.current = false; setTrying(false); });
-    },
-    ...(manage ? { manage, buy: manage, card: manage, continue: async () => { if (!(reopen && await reopen().catch(() => false))) await manage(); } } : {}),
+  const retry = async () => {
+    if (pressing.current) return;
+    pressing.current = true; setTrying(true);
+    try { setView(await bridge.retry(true)); }
+    finally { pressing.current = false; setTrying(false); }
   };
-  const button = text.action && text.action !== "sign-in" && text.action !== "manage" ? text.action : null;
   const removable = (view?.screen === "ended" || view?.screen === "payment") && view.removable === true && typeof bridge.remove === "function";
   return (
     <main data-home-screen={view?.screen ?? "opening"} className="flex min-h-screen items-center justify-center bg-app px-6 text-ink" style={{ WebkitAppRegion: "drag" } as React.CSSProperties}>
@@ -125,26 +107,11 @@ export function HomeScreen({ bridge, manage }: { bridge: HomeBridge; manage?: ()
         {text.body && <p className="text-[14px] leading-relaxed text-ink-secondary">{text.body}</p>}
         {view?.screen === "setup" && <CloudSetupSteps step={view.step ?? "reserving"} />}
         {text.reason && <p data-home-reason className="text-[13px] leading-relaxed text-ink-secondary">{text.reason}</p>}
-        {text.action === "sign-in" && <button type="button" className="ui-button ui-button-primary mt-2" onClick={() => act(() => bridge.signIn())}>{t("homeScreen.signInButton")}</button>}
-        {text.action === "manage" && manage && <button type="button" className="ui-button mt-2" onClick={() => act(manage)}>{t("cloudAccount.manageInBrowser")}</button>}
-        {button && run[button] && <button type="button" data-home-action={button} className={button === "retry" ? "ui-button mt-2" : "ui-button ui-button-primary mt-2"}
-          disabled={button === "retry" && trying} onClick={() => act(run[button]!)}>{t(BUTTON[button])}</button>}
+        {text.action === "retry" && <button type="button" data-home-action="retry" className="ui-button mt-2"
+          disabled={trying} onClick={() => act(retry)}>{t("cloudHome.tryAgain")}</button>}
         {removable && <RemoveFromList name={view.name ?? t("cloudSetup.myCloud")} remove={() => bridge.remove!()} />}
         {failed && <p role="alert" className="text-[13px] text-danger">{t("cloudAccount.actionFailed")}</p>}
       </div>
-    </main>
-  );
-}
-
-/** My Cloud's own page in the desktop window, once its session there ended: the app signs it in again by itself, so
- * the page never asks for a code. Anywhere else (a browser, another server) the sign-in page shows as before. */
-export function SignedOutAtHome({ bridge, fallback }: { bridge: Pick<HomeBridge, "repair">; fallback: React.ReactNode }) {
-  const [refused, setRefused] = useState(false);
-  useEffect(() => { void bridge.repair().catch(() => setRefused(true)); }, [bridge]);
-  if (refused) return <>{fallback}</>;
-  return (
-    <main data-home-screen="opening" className="flex min-h-screen items-center justify-center bg-app px-6 text-ink">
-      <p role="status" className="w-full max-w-[420px] text-[20px] font-semibold">{t("homeScreen.opening")}</p>
     </main>
   );
 }

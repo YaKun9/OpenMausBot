@@ -1,6 +1,4 @@
-import { ArrowUpRight } from "lucide-react";
 import { t } from "@/lib/i18n";
-import { CLOUD_PLAN_URL } from "@/lib/app-links";
 import { productName } from "@/lib/brand";
 import { api } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -22,7 +20,7 @@ import { SpentRow } from "../plan-parts";
 import { profileLabel } from "../../SidebarProfileMenu";
 
 export function AccountPage() {
-  const { ctx, place, go } = useSettingsShell();
+  const { ctx, place, go, anchor } = useSettingsShell();
   const linkRequest = useStoreSelector((state) => state.appSettingsCloudLink), dispatch = useStoreDispatch();
   const { profile, session } = useYou();
   const summary = useAccountSummary();
@@ -31,7 +29,7 @@ export function AccountPage() {
   const bridge = ctx.client ? undefined : window.ogb?.cloudAccount;
   // A Cloud's page in the desktop window that isn't the app's home: the account lives on This computer until main
   // shares it (S2). The same `home` decides This app's rows, so the two never disagree.
-  const elsewhere = ctx.desktop && !ctx.client && !ctx.here && !ctx.home && !bridge;
+  const elsewhere = Boolean(window.ogb?.accountSheet) && ctx.cloud && !ctx.client && !ctx.here && !ctx.home && !bridge;
   const email = summary.email ?? (summary.plan ? profile?.email ?? null : null);
   const sheet = window.ogb?.accountSheet;
   // Main refuses the sheet on a page that isn't the person's own (a self-hosted VPS), and the click would do nothing.
@@ -74,7 +72,7 @@ export function AccountPage() {
     )}
     {ctx.organization ? (
       <SettingsGroup label={t("settings.section.organization")} block="organization">
-        <OrganizationSettings simple={!ctx.advanced} />
+        <OrganizationSettings simple={!ctx.advanced && anchor !== "organization"} />
       </SettingsGroup>
     ) : elsewhere && ctx.advanced && (
       // The organization sign-in is This computer's: it stays in place on a Cloud's page, inert, with the way there.
@@ -94,17 +92,7 @@ export function PlanPage() {
   const { ctx, place } = useSettingsShell();
   const linkRequest = useStoreSelector((state) => state.appSettingsCloudLink), teamHome = useStoreSelector((state) => state.config?.team), dispatch = useStoreDispatch();
   const { usage, teamHome: teamUsage } = useCloudUsage();
-  if (!ctx.desktop) {
-    return (
-      <SettingsGroup block="plan">
-        <SettingsRows>
-          <SettingRow title={t("settings.plan.browserTitle")} subtitle={t("settings.plan.browserLine", { app: productName() })}>
-            <a className="ui-button ui-button-primary inline-flex items-center gap-1" href={CLOUD_PLAN_URL} target="_blank" rel="noreferrer">{t("settings.plan.openBilling")}<ArrowUpRight size={12} aria-hidden="true" /></a>
-          </SettingRow>
-        </SettingsRows>
-      </SettingsGroup>
-    );
-  }
+  if (!ctx.plan) return null;
   return <>
     <CloudAccountSettings part="plan" advanced={ctx.advanced} cloudHome={ctx.cloud} teamHome={teamHome} linkRequest={linkRequest}
       usage={usage && (!teamUsage || TEAM_TIERS.includes(usage.tier)) ? usage : null}

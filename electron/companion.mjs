@@ -3,6 +3,7 @@ import { app, utilityProcess } from "electron";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { resolveCompanionControlPlaneURL } from "./companion-account-service.mjs";
 import { resolveCompanionEntry } from "./companion-entry.mjs";
 import { anyRouteOn, COMPANION_SETTINGS_VERSION, countPairedPhones, directRoutesOn, hasTailnetAddress, phoneLinkStartsAtLaunch, readCompanionSettings, readPairedDevices, removePairedDeviceAtRest, setRoute } from "./companion-settings.mjs";
 import {
@@ -47,9 +48,12 @@ export function companionSettings() {
     raw = JSON.parse(fs.readFileSync(settingsFile(), "utf8"));
   } catch {
   }
-  if (raw?.version === COMPANION_SETTINGS_VERSION) return readCompanionSettings(raw);
-  const settings = readCompanionSettings(raw, raw?.enabled === true ? { devices: readPairedDevices() ?? [], tailnetAddress: hasTailnetAddress(), ...migrationFacts() } : {});
-  if (raw) writeCompanionSettings(settings);
+  const migrating = raw && raw.version !== COMPANION_SETTINGS_VERSION;
+  let settings = readCompanionSettings(raw, migrating && raw.enabled === true ? { devices: readPairedDevices() ?? [], tailnetAddress: hasTailnetAddress(), ...migrationFacts() } : {});
+  if (!resolveCompanionControlPlaneURL()) {
+    for (const route of ["relay", "https"]) if (settings.routes[route].on) settings = setRoute(settings, route, false);
+  }
+  if (migrating) writeCompanionSettings(settings);
   return settings;
 }
 
@@ -92,6 +96,7 @@ export function rememberCompanionKeepAwake(keepAwake) {
 
 /** Turns one way in on or off for good, and tells a running sidecar which direct ways in to listen on. */
 export async function rememberCompanionRoute(route, on, extra) {
+  if (on && (route === "relay" || route === "https") && !resolveCompanionControlPlaneURL()) throw new Error("A control plane is required for this route.");
   const next = setRoute(companionSettings(), route, on, extra);
   writeCompanionSettings(next);
   if (proc && (route === "wifi" || route === "tailscale")) {

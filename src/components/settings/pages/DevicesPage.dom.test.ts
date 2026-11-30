@@ -492,7 +492,7 @@ describe("Add a device, in the page", () => {
       await click("[data-add-back]");
       expect($("[data-add-panel]")).toBeNull();
     }
-    for (const kind of ["phone", "computer", "server", "cloud"]) {
+    for (const kind of ["phone", "computer", "server"]) {
       await click("[data-add-device]");
       await click(`[data-add-kind=${kind}]`);
       expect($("[data-add-panel]")?.getAttribute("data-add-step")).toBe(kind);
@@ -704,7 +704,7 @@ describe("Add a device, in the page", () => {
     await click("[data-add-device]");
     await click("[data-add-kind=server]");
     expect([...document.querySelectorAll("[data-server-command]")].map((line) => line.textContent)).toEqual([
-      "npx openmausbot account login && npx openmausbot serve --tunnel", "npx openmausbot serve --tailscale",
+      "npx openmausbot serve --lan", "npx openmausbot serve --tailscale",
     ]);
     const why = $("[data-add-server-why]")!;
     expect(why.textContent).toBe("These start MausBot on that machine. They need Node.js 24 or later; a terminal is the window where you type commands.");
@@ -722,14 +722,12 @@ describe("Add a device, in the page", () => {
     expect($("[data-add-connected='place:nuc']")?.textContent).toContain("Garage NUC is connected");
   });
 
-  it("gets a Cloud by closing Settings for the plans, the one place this page hands over to something else", async () => {
+  it("offers personal devices and servers without a Cloud checkout", async () => {
     await render();
     await click("[data-add-device]");
-    await click("[data-add-kind=cloud]");
+    expect($("[data-add-kind=cloud]")).toBeNull();
+    expect($("[data-add-kind=server]")).not.toBeNull();
     expect(workspaces.add).not.toHaveBeenCalled();
-    await click("[data-get-cloud]");
-    expect(dispatch).toHaveBeenCalledWith({ type: "toggleAppSettings", open: false });
-    expect(workspaces.add).toHaveBeenCalledWith("cloud");
   });
 
   it("offers a chat-only session no code at all", async () => {

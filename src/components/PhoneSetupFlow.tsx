@@ -11,7 +11,6 @@ import {
 import { t } from "@/lib/i18n";
 import { PairingFailureCheck } from "./RemoteAccessCheck";
 import {
-  ArrowLeft,
   Check,
   Loader2,
   Mail,
@@ -888,10 +887,7 @@ export function PhoneSetupFlowView({ controller }: { controller: PhoneSetupContr
     const unavailable = !c.account?.available;
     const failed = c.account?.status === "error" || c.setupTimedOut;
     return (
-      <div className="mx-auto flex w-full max-w-[430px] flex-col">
-        <button onClick={c.cancel} className="mb-4 flex w-fit items-center gap-1.5 text-[12px] text-ink-secondary hover:text-ink">
-          <ArrowLeft size={13} /> {t("phone.back")}
-        </button>
+      <PhoneSetupSignInRoutes c={c}>
         <div className="flex size-11 items-center justify-center rounded-xl bg-accent/12 text-accent">
           <Mail size={20} />
         </div>
@@ -977,8 +973,7 @@ export function PhoneSetupFlowView({ controller }: { controller: PhoneSetupContr
           </button>
         )}
         {actionError && <p role="alert" className="mt-3 text-[13px] text-danger">{actionError}</p>}
-        <PhoneSetupSignInRoutes c={c} />
-      </div>
+      </PhoneSetupSignInRoutes>
     );
   }
 

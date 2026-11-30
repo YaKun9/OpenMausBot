@@ -30,10 +30,6 @@ export interface HomeBridge {
   retry(pressed?: boolean): Promise<HomeView>;
   /** This computer's screen only, once the person said yes there: the Cloud it shows leaves their list (absent: an older app). */
   remove?(): Promise<import("./cloud-account.mjs").CloudRemoveOutcome>;
-  /** This device's MausBot Cloud sign-in, again; on My Cloud's page only from the person's click. */
-  signIn(): Promise<void>;
-  /** My Cloud's own page only: its session ended, so the app signs it in again by itself. */
-  repair(): Promise<void>;
   /** My Cloud's own page only: the window reloaded it just now for its newer version. */
   updating?: boolean;
   /** The place's own page only (absent elsewhere, and in an app before it): what the Admin says has it down now, with a team's or

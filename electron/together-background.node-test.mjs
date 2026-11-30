@@ -125,7 +125,7 @@ test("a workspace counts as holding bots only from a readable bots.json", (t) =>
 
 test("main starts it after the start place opened, tries it as the window settles, stops it when the switch changes, and opens and leaves without moving the window", () => {
   const main = readFileSync(join(HERE, "main.mjs"), "utf8");
-  assert.match(main, /await showStartPlace\(\); void cloudAccountRestored\(\)\.then\(\(\) => teamLinks\.ready\(\)\); togetherBackground\.start\(\);/);
+  assert.match(main, /await showStartPlace\(\); togetherBackground\.start\(\);/);
   assert.match(main, /desktopNotifications\.arrived\(\); placesTogether\.arrived\(\); togetherBackground\.settled\(\);/);
   assert.match(main, /try \{ togetherBackground\.changed\(\); \} catch \{\}/);
   assert.match(main, /shown: placeShown, ownCopyRuns: \(\) => cleanWorkspace\.ownCopy\(\), running: \(\) => cleanWorkspace\.profile\(\)/, "it reads which place the window shows and whether the frozen copy runs from main's own state");

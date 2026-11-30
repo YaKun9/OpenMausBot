@@ -7,7 +7,7 @@ relay, and the relay passes sealed bytes it cannot open. It is the same
 end-to-end encrypted connection the desktop app gives phones; the wire spec is
 [`companion/src/e2e/README.md`](../companion/src/e2e/README.md).
 
-It is off unless asked for, and it changes nothing about `--tunnel`, your own
+Account sign-in for this transport requires a compatible self-hosted account service configured through `OMB_CONTROL_PLANE_URL`. The relay is off unless asked for, and it changes nothing about `--tunnel`, your own
 domain, `--public-url`, `--lan` or `--tailscale`.
 
 **In this release `--relay` is only for a machine that has no tunnel address**,

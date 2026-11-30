@@ -68,14 +68,12 @@ holds it awake while a way in is on, and that includes **Your other computers**.
 
 ## Without Tailscale
 
-Share the computer with **My Cloud** from its own app, and open My Cloud from the other computer. A server of
-your own (`openmausbot serve`) is the other choice: see [self-hosting](self-hosting.md).
+For a server with its own HTTPS address or a LAN connection, see [self-hosting](self-hosting.md).
+Pair it through **Add a device → Your own server**.
 
 ## The earlier desktop companion connection
 
-Older versions paired one desktop app to another with a six-digit code and a managed `https://c-….` address, and the
-client restarted into a client mode. No new connection of that kind can be made. Desktop Companion mode is marked in
-the app for sunset on December 7, and the log line `the secure address ended (retired)` is that shutdown being
-reported, not a failure. An installation still connected that
-way sees a notice in **Settings → This app** (Advanced mode) with **Disconnect and use this computer**; after disconnecting, connect again
-with the steps above.
+Older versions stored a device credential for a six-digit companion connection. A saved Tailscale
+MagicDNS connection still opens the other computer. A saved address on the former MausBot-managed
+tunnels is ignored at launch and the app opens its local workspace instead. To reconnect over
+Tailscale, follow the steps above.

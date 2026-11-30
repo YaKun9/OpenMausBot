@@ -66,6 +66,8 @@ test("accepts exact HTTPS origins and loopback fixtures, never URL credentials, 
 test("enrollment requires browser consent, stores a separate token, and exposes no token to the renderer", async t => {
   const f = fixture(t);
   assert.deepEqual(await f.client.start(), { status: "signed-out" });
+  await assert.rejects(f.client.begin({ portalOrigin: "https://admin.openmausbot.com" }), /self-hosted/);
+  assert.equal(f.requests.length, 0);
   await f.client.begin({ portalOrigin: origin });
   assert.equal(f.client.state().status, "connecting");
   assert.deepEqual(f.opened, [`${origin}/enroll?code=ABCDE-FGHJK`]);
@@ -86,6 +88,12 @@ test("restores only the exact granted device and organisation", async t => {
   await f.client.start();
   assert.equal(f.client.state().status, "reauth-required");
   assert.deepEqual(f.applied, [null]);
+  const hosted = fixture(t, { saved: { ...grant(), portalOrigin: "https://admin.openmausbot.com" } });
+  await hosted.client.start();
+  await hosted.client.refresh();
+  assert.equal(hosted.client.state().status, "reauth-required");
+  assert.deepEqual(hosted.requests, []);
+  assert.ok(hosted.record.value);
 });
 test("disconnect removes only company access and revokes its own portal device", async t => {
   const f = fixture(t, { saved: grant() }); await f.client.start();

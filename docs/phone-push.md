@@ -33,7 +33,7 @@ credential.
 | A desktop on the same Wi-Fi only, never signed in | No: the computer has no account to push as. Turning Anywhere on (and signing in) is the one step; the phone's registration is already kept, and the first push after the sign-in registers it with the control plane | no-account ("Your computer isn't signed in to a MausBot account…") |
 | `openmausbot serve` on a person's own server | Yes once it holds an installation credential: `openmausbot account login`, `OMB_INSTALLATION_CREDENTIAL` or `OMB_PUSH_CREDENTIAL`. Without one, as the row above | on, or no-account |
 
-A desktop that was ever signed in for Anywhere keeps its credential, so a phone
+A desktop signed in for Anywhere on its configured control plane can reuse the credential issued by that same origin, so a phone
 paired with it over Wi-Fi gets pushes too. The pairing route does not matter;
 the computer's credential does.
 

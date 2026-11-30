@@ -465,7 +465,7 @@ describe.skipIf(process.platform === "win32")("serve --tunnel", () => {
       stdio: ["ignore", "pipe", "pipe"],
     });
 
-  it("refuses without an account and says what to do; no local-only fallback", async () => {
+  it("requires an explicit control plane for a managed tunnel", async () => {
     const home = mkdtempSync(join(tmpdir(), "omb-cli-tunnel-none-"));
     const port = workerPort(21000, 9000);
     const child = cli(["serve", "--tunnel", "--port", String(port), "--data-dir", join(home, "data")], { HOME: home, USERPROFILE: home });
@@ -473,7 +473,7 @@ describe.skipIf(process.platform === "win32")("serve --tunnel", () => {
     child.stderr?.on("data", (chunk) => (err += String(chunk)));
     try {
       expect(await exited(child)).toBe(1);
-      expect(err).toContain("run openmausbot account login first");
+      expect(err).toContain("Set OMB_CONTROL_PLANE_URL");
       let dead = false;
       try {
         await fetch(`http://127.0.0.1:${port}/api/health`);

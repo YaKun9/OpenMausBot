@@ -1,4 +1,7 @@
-# Optional personal OMB Cloud account
+# Upstream personal OMB Cloud account
+
+This fork removes personal Cloud enrollment, saved-account restoration, and the
+desktop account bridge. The contract below documents the upstream service.
 
 Personal Cloud is independent of Settings → Organization, the hosted Companion
 account, local profile fields, providers, bots and chat history. Fresh startup

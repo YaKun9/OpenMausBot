@@ -201,11 +201,15 @@ describe("when the Admin says no to a paid sign-in", () => {
   });
 });
 
-describe("main.mjs's wiring of included X research access", () => {
+describe("desktop delivery of included X research access", () => {
   it("asks the current sign-in and posts its answer to whichever server is running, re-sending to a restarted one", async () => {
     const posted = [], logged = [];
-    let account = null, proc = null;
+    let account = null, proc = { postMessage: (message) => posted.push(message) };
     const x = createDesktopIncludedX({ account: () => account, server: () => proc, log: (line) => logged.push(line) });
+    await x.onState({ status: "signed-out" });
+    x.serverStarted();
+    expect(posted).toEqual([]);
+    proc = null;
     await x.onState(paid());
     expect(posted).toEqual([]);
     account = { xResearchAccess: vi.fn(async () => null) };

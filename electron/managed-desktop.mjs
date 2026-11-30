@@ -70,6 +70,9 @@ export function createManagedDesktopRelay({ timeoutMs = 15_000 } = {}) {
     rejectProcess(proc) { for (const [id, entry] of pending) if (entry.proc === proc) settle(id, true); },
   };
 }
+
+const mausBotAdmin = origin => new URL(origin).hostname.replace(/\.$/u, "") === "admin.openmausbot.com";
+
 export function managedPortalOrigin(value) {
   const url = new URL(value);
   if (url.username || url.password || url.search || url.hash || url.pathname !== "/" ||
@@ -276,6 +279,7 @@ export function createManagedDesktopClient({ store, applyConnection, applyPolicy
     notifyLibrary(target => target.synchronized({ identity: libraryIdentity(enrolled), capable, pointer: capable ? parseLibraryPointer(pointer) : null, generation: stamp }));
   }
   const revokeGrant = async previous => {
+    if (mausBotAdmin(previous.portalOrigin)) throw new Error("Hosted organization sign-in is disabled.");
     try {
       await request(previous.portalOrigin, "/api/desktop/session", { method: "DELETE", body: {}, token: previous.token, signal: AbortSignal.timeout(20_000) });
     } catch (error) {
@@ -343,6 +347,10 @@ export function createManagedDesktopClient({ store, applyConnection, applyPolicy
     // A restarted runtime has no policy: restore the saved one before any network call.
     if (grant.policy && !policyLifted) await sendPolicy(grant);
     if (!current(stamp)) return snapshot();
+    if (mausBotAdmin(grant.portalOrigin)) {
+      if (grant.policy) schedule(refresh, Math.min(RENEW_WINDOW_MS, grant.expiresAt - now()));
+      return publish(view("reauth-required", "accessEnded"));
+    }
     try {
       await renew(stamp);
       if (!grant || !current(stamp)) return snapshot();
@@ -464,7 +472,7 @@ export function createManagedDesktopClient({ store, applyConnection, applyPolicy
     restoreFailures = 0;
     // Restore the last policy before any network call.
     if (grant?.policy && grant.expiresAt > now()) await sendPolicy(grant);
-    if (library && grant && grant.expiresAt > now()) await Promise.resolve().then(() => library.restore(libraryIdentity(grant))).catch(() => {});
+    if (library && grant && !mausBotAdmin(grant.portalOrigin) && grant.expiresAt > now()) await Promise.resolve().then(() => library.restore(libraryIdentity(grant))).catch(() => {});
     policyRead = true;
     markRestored();
     await sendIdentity(grant);
@@ -477,6 +485,7 @@ export function createManagedDesktopClient({ store, applyConnection, applyPolicy
       if (clearing) throw new Error("Wait for company sign-out to finish before starting another sign-in.");
       if (closed || grant || issuedGrant || cleanupNeeded) throw new Error("Disconnect your current organization before connecting another.");
       const portalOrigin = managedPortalOrigin(input?.portalOrigin);
+      if (mausBotAdmin(portalOrigin)) throw new Error("Use your organization’s self-hosted Admin portal.");
       if (!safeText(deviceName, 100) || !["darwin", "win32", "linux"].includes(platform)) throw new Error("This desktop platform is not supported.");
       const stamp = reset();
       publish({ status: "connecting" });

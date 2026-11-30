@@ -37,8 +37,14 @@ const settingsOpened = () => dispatched.filter((action) => action.type === "togg
 afterEach(() => { delete (window as { ogb?: unknown }).ogb; fromMain = null; vi.unstubAllGlobals(); });
 
 it("main's request for This computer's update or sign-out page opens Settings on that page", () => {
-  const done = renderAt("/");
+  const done = renderAt("/?desktop-settings=cloud-add");
   try {
+    fromMain?.("plan");
+    fromMain?.("cloud");
+    fromMain?.("cloud-settings");
+    fromMain?.("cloud-add");
+    fromMain?.("cloud-add-howto");
+    expect(dispatched.some(action => action.type === "openCloudAdd")).toBe(false);
     fromMain?.("app");
     fromMain?.("account");
     fromMain?.(undefined);
