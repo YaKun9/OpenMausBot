@@ -16,6 +16,10 @@ const dir = (platform: string) => `gh_${GH_VERSION}_${platform}`;
 const LINUX_X64: StandaloneAsset = { url: `${RELEASE}/${dir("linux_amd64")}.tar.gz`, archive: "tar.gz", executable: `${dir("linux_amd64")}/bin/gh`, approxBytes: 15_031_972, sha256: "4c806978ffce1cec70853302a56d70ac6da4f19bae7adca4e1a8ab00633dd91d", executableSha256: "b768184570b12536be4ac1528893f6340d1c6a7b40b56ad45bca9cd0e87ad34d" };
 const LINUX_ARM64: StandaloneAsset = { url: `${RELEASE}/${dir("linux_arm64")}.tar.gz`, archive: "tar.gz", executable: `${dir("linux_arm64")}/bin/gh`, approxBytes: 13_661_485, sha256: "ee32df2323c8847f5fac6cb6b4b69ca75828e9329a8f22f677021f7b3306ce63", executableSha256: "a82a52e1bbe05bcd485f8cbbd5aa67e11a76fce6bdad394a2d179e1c24cfe367" };
 
+export const GH_PRIVACY_ENV = {
+  GH_TELEMETRY: "false", DO_NOT_TRACK: "1", GH_NO_UPDATE_NOTIFIER: "1", GH_NO_EXTENSION_UPDATE_NOTIFIER: "1",
+} as const;
+
 export const GH_STANDALONE: StandaloneRelease = {
   name: "GitHub CLI",
   engine: "github-cli",
@@ -24,7 +28,7 @@ export const GH_STANDALONE: StandaloneRelease = {
   hosts: ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"],
   macTeamId: "VEKTX9H2N7",
   // gh's own update check would tell the server about a newer gh it cannot install; the pin moves with a release.
-  runEnv: { GH_NO_UPDATE_NOTIFIER: "1", GH_TELEMETRY: "false", DO_NOT_TRACK: "1" },
+  runEnv: GH_PRIVACY_ENV,
   assets: {
     "linux-x64": LINUX_X64,
     "linux-arm64": LINUX_ARM64,

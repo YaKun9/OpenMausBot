@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ghCredentialTargets, loginArgs, ownGhEnv, windowsGhDirs } from "./gh-cli.ts";
+import { ghCredentialTargets, loginArgs, ownGhEnv, personalGhEnv, windowsGhDirs } from "./gh-cli.ts";
 
 describe("running GitHub CLI for OpenMausBot's own sign-in", () => {
   it("passes on no token, no D-Bus session and none of the server's HOME", () => {
@@ -11,6 +11,9 @@ describe("running GitHub CLI for OpenMausBot's own sign-in", () => {
     expect(env).toMatchObject({ PATH: "/usr/bin", HOME: "/data/github/owner/home", GH_CONFIG_DIR: "/data/github/owner/config", HTTPS_PROXY: "http://proxy:3128",
       DBUS_SESSION_BUS_ADDRESS: "unix:path=/data/github/owner/home/.run/no-bus", XDG_RUNTIME_DIR: "/data/github/owner/home/.run" });
     for (const name of ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "OMB_ANYTHING"]) expect(env[name], name).toBeUndefined();
+    expect(personalGhEnv({ HOME: "/home/user", GH_TELEMETRY: "true", DO_NOT_TRACK: "0" })).toMatchObject({
+      HOME: "/home/user", GH_TELEMETRY: "false", DO_NOT_TRACK: "1", GH_NO_UPDATE_NOTIFIER: "1", GH_NO_EXTENSION_UPDATE_NOTIFIER: "1",
+    });
     expect(ownGhEnv({ home: "C:\\h", config: "C:\\c" }, { PATH: "C:\\Windows" }, "win32")).toMatchObject({ USERPROFILE: "C:\\h", APPDATA: "C:\\h\\AppData\\Roaming" });
   });
 

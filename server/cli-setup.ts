@@ -1,6 +1,6 @@
 // Guided setup stays outside server/index: no server, store, or bot is started
 // until the user has saved a connection and explicitly starts the application.
-import { CLAUDE_PRIVACY_ENV } from "./drivers/claude.ts";
+import { CLAUDE_PRIVACY_ENV } from "./drivers/claude-environment.ts";
 import { codexLaunch } from "./drivers/codex-process.ts";
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";

@@ -1,5 +1,5 @@
 import { CODEX_PRIVACY_ARGS } from "./drivers/codex-process.ts";
-import { CLAUDE_PRIVACY_ENV } from "./drivers/claude.ts";
+import { CLAUDE_PRIVACY_ENV } from "./drivers/claude-environment.ts";
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

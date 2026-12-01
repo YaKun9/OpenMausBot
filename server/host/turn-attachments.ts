@@ -2,6 +2,11 @@
 import { isStoppedTurnName } from "../../shared/client-cancel.ts";
 import { failedTurnCause } from "../../shared/failed-turn.ts";
 import { isReceipt } from "../../src/lib/receipts.ts";
+import { saveBotAttachment } from "../bot-attachment.ts";
+import type { LocalVmTarget } from "../container-computer.ts";
+import { conversationAttachments } from "../conversation-attachments.ts";
+import { messageAttachmentName, messageFileRoots } from "../message-file.ts";
+import type { InboxRead } from "./handoff-inbox.ts";
 import type { Message, Store } from "../store.ts";
 
 export type ParkedTurnAttachment = NonNullable<Message["attachments"]>[number];
@@ -77,4 +82,66 @@ export function landTurnFiles(
   }
   if (ending === undefined) append(line);
   else store.insertMessageAfter(threadId, path[ending - 1]?.id, line);
+}
+
+interface FileCapability {
+  threadId: string;
+  deliversSavedFiles?: boolean;
+  turnStartedAt?: number;
+}
+
+interface TurnFileAccessDeps {
+  store: Pick<Store, "messagesFor" | "botByThread" | "groupByThread" | "taskByThread" | "groupTaskByThread">;
+  workspaceDir(botId: string): string;
+  inboxRead(botId: string, threadId: string): InboxRead;
+  attachmentsDir: string;
+  dataDir: string;
+  guestWorkspace: string;
+}
+
+export function createTurnFileAccess({ store, workspaceDir, inboxRead, attachmentsDir, dataDir, guestWorkspace }: TurnFileAccessDeps) {
+  /** The name the person gave an attachment, from the newest of this thread's messages that carries its exact tag. */
+  function attachmentNameInThread(threadId: string, path: string): string | null {
+    const messages = store.messagesFor(threadId);
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const text = messages[i]!.text;
+      const name = text ? messageAttachmentName(text, path) : null;
+      if (name) return name;
+    }
+    return null;
+  }
+
+  function messageFileRootsForThread(senderId: string, threadId: string): string[] {
+    const directBot = store.botByThread(threadId);
+    const group = directBot ? undefined : store.groupByThread(threadId);
+    let pinnedCwd: string | null | undefined;
+    let configuredCwd: string | undefined;
+    if (directBot) {
+      pinnedCwd = store.taskByThread(directBot.id, threadId)?.cwd;
+      configuredCwd = directBot.cwd;
+    } else if (group) {
+      const task = store.groupTaskByThread(group.id, threadId);
+      pinnedCwd = task ? task.pinnedCwd : group.threadId === threadId ? group.pinnedCwd : undefined;
+      configuredCwd = group.cwd;
+    }
+    return messageFileRoots({
+      senderWorkspace: workspaceDir(senderId),
+      attachments: attachmentsDir,
+      pinnedCwd,
+      configuredCwd,
+    });
+  }
+
+  /** A bot's own file, for attach_file, coordinate_bots' files and email attachments alike (readBotFile). The attachment store is no source: only the
+   * bot's own files are (its conversation's inbox of received files among them), or one saved outside them this turn, never from the data dir. */
+  function turnFile(capability: FileCapability, botId: string, vm: LocalVmTarget | undefined, path: string) {
+    return { path, roots: messageFileRootsForThread(botId, capability.threadId).filter((root) => root !== attachmentsDir), inbox: inboxRead(botId, capability.threadId), attached: () => conversationAttachments(store.messagesFor(capability.threadId)),
+      ...(vm ? { guest: { root: guestWorkspace, host: vm.workspaceDir } } : {}),
+      ...(capability.deliversSavedFiles && capability.turnStartedAt !== undefined ? { savedThisTurn: { since: capability.turnStartedAt, refuse: [dataDir] } } : {}) };
+  }
+  function saveTurnFile(capability: FileCapability, botId: string, vm: LocalVmTarget | undefined, path: string, name: string | undefined, byContent: boolean) {
+    return saveBotAttachment({ ...turnFile(capability, botId, vm, path), name, byContent });
+  }
+
+  return { attachmentNameInThread, messageFileRootsForThread, turnFile, saveTurnFile };
 }

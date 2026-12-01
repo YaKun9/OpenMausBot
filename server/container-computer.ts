@@ -2,15 +2,15 @@
 import { execFileInGroupAsync } from "./group-exec.ts";
 import { createHash, randomBytes } from "node:crypto";
 import { lstatSync } from "node:fs";
-import { chmod, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { augmentedPath, resolveCliSpawn } from "./env-path.ts";
+import { CUA_EXEC_ENV_ARGS, CUA_START_ENV_ARGS, startCuaContainer } from "./container-cua-start.ts";
 import { workspacePreparationDockerfile } from "./container-workspace.ts";
 import { DATA_DIR } from "./config.ts";
 import {
-  applyResourcesBeforeStart,
   DEFAULT_DESKTOP_RESOURCES,
   PIDS_LIMIT,
   raisePidsLimit,
@@ -465,12 +465,7 @@ export function cuaExecArgs(
     "HOME=/home/cua",
     "-e",
     `DISPLAY=${DISPLAY}`,
-    "-e",
-    "CUA_DRIVER_INSTALL_CHANNEL=python_package",
-    "-e",
-    "CUA_DRIVER_RS_TELEMETRY_ENABLED=0",
-    "-e",
-    "CUA_DRIVER_RS_UPDATE_CHECK=false",
+    ...CUA_EXEC_ENV_ARGS,
     options.container ?? CONTAINER,
     CUA_EXECUTABLE,
     ...args,
@@ -806,8 +801,7 @@ export function containerRunArgs(
       : `type=bind,source=${target.workspaceDir},target=${VM_WORKSPACE_GUEST}`,
     "-e",
     `VNC_PW=${password}`,
-    "-e",
-    "CUA_DRIVER_RS_UPDATE_CHECK=false",
+    ...CUA_START_ENV_ARGS,
     "-p",
     target.viewerPort
       ? `127.0.0.1:${target.viewerPort}:${INTERNAL_VIEWER_PORT}`
@@ -843,28 +837,6 @@ async function prepareManagedImage(runtime: Runtime, runner: CommandRunner): Pro
     await runner(runtime, ["build", ...(runtime === "container" ? [] : ["--force-rm"]), "-t", IMAGE, context], 10 * 60_000); // the legacy builder keeps a failed step's container without --force-rm
   } finally {
     await rm(context, { recursive: true, force: true });
-  }
-}
-
-/** Docker and Podman can copy a file from a stopped container. The driver's startup check begins before it accepts MCP connections. */
-export async function prepareCuaDaemonStart(container: string, run: (args: string[]) => Promise<unknown>): Promise<void> {
-  const launcher = `${container}:/usr/local/bin/start-openmausbot-cua-driver.sh`;
-  const staging = await mkdtemp(join(tmpdir(), "openmausbot-cua-start-"));
-  const file = join(staging, "launcher");
-  try {
-    await run(["cp", launcher, file]);
-    const info = await lstat(file);
-    if (!info.isFile()) throw new Error("The managed Cua launcher must be a regular file.");
-    const source = await readFile(file);
-    const shebang = Buffer.from("#!/bin/sh\n");
-    const setting = Buffer.from("export CUA_DRIVER_RS_UPDATE_CHECK=false\n");
-    if (!source.subarray(0, shebang.length).equals(shebang)) throw new Error("The managed Cua launcher must start with #!/bin/sh.");
-    if (source.subarray(shebang.length, shebang.length + setting.length).equals(setting)) return;
-    await writeFile(file, Buffer.concat([shebang, setting, source.subarray(shebang.length)]));
-    await chmod(file, info.mode & 0o777);
-    await run(["cp", file, launcher]);
-  } finally {
-    await rm(staging, { recursive: true, force: true });
   }
 }
 
@@ -908,12 +880,10 @@ export async function containerComputerAction(
 
   if (action === "pull") {
     await prepareManagedImage(runtime, runner);
+  } else if (action === "start" && runtime !== "container") {
+    await startCuaContainer(target.containerName, resources, (args, timeoutMs = 30_000) => runner(runtime, args, timeoutMs));
   } else {
     if (action === "run") await ensureVmWorkspace(platform, target, runtime);
-    if (action === "start" && runtime !== "container") {
-      await prepareCuaDaemonStart(target.containerName, args => runner(runtime, args, 30_000));
-      await applyResourcesBeforeStart(target.containerName, resources, (args, timeoutMs) => runner(runtime, args, timeoutMs));
-    }
     const args =
       action === "run"
         ? containerRunArgs(runtime, randomBytes(6).toString("base64url"), target, {

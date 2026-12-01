@@ -11,7 +11,6 @@ import {
   cuaExecArgs,
   imageLabelsMatch,
   managedImageDockerfile,
-  prepareCuaDaemonStart,
   wholeScreenshot,
   BASE_IMAGE_DIGEST,
   BASE_IMAGE_LABEL,
@@ -21,7 +20,8 @@ import {
   MANAGED_LABEL,
 } from "./container-computer.ts";
 import { desktopCapArgs, dockerSecurityIsHardened, type DockerHardeningConfig } from "./container-isolation.ts";
-import { applyResourcesBeforeStart, DEFAULT_DESKTOP_RESOURCES, PIDS_LIMIT, raisePidsLimit, resourceArgs, type DesktopResources } from "./container-limits.ts";
+import { CUA_START_ENV_ARGS, startCuaContainer } from "./container-cua-start.ts";
+import { DEFAULT_DESKTOP_RESOURCES, PIDS_LIMIT, raisePidsLimit, resourceArgs, type DesktopResources } from "./container-limits.ts";
 import { DATA_DIR, isValidSshAlias, vpsResources, vpsSshAlias, type AppConfig } from "./config.ts";
 import { augmentedPath } from "./env-path.ts";
 import { COMMAND_TIMEOUT_KILL_GRACE_MS, defaultRunner, VpsHostUnreachableError, type VpsCommandRunner } from "./vps-command.ts";
@@ -758,8 +758,7 @@ export function vpsContainerRunArgs(
     "unless-stopped",
     "-e",
     `VNC_PW=${viewerSecret}`,
-    "-e",
-    "CUA_DRIVER_RS_UPDATE_CHECK=false",
+    ...CUA_START_ENV_ARGS,
     imageRef,
   ];
 }
@@ -981,19 +980,13 @@ export async function vpsComputerAction(
           await run(vpsContainerRunArgs(before.container_name, imageRef, undefined, vpsResources(cfg)));
         } else {
           assertUsableContainer(before);
-          if (before.container === "stopped") {
-            await prepareCuaDaemonStart(containerRef, run);
-            await applyResourcesBeforeStart(containerRef, vpsResources(cfg), run);
-            await run(["start", containerRef]);
-          }
+          if (before.container === "stopped") await startCuaContainer(containerRef, vpsResources(cfg), run);
         }
       } else if (action === "start") {
         if (before.container === "missing") throw Object.assign(new Error("No VPS container exists for this bot"), { status: 409 });
         if (before.container === "running") throw Object.assign(new Error("The VPS container is already running"), { status: 409 });
         assertUsableContainer(before);
-        await prepareCuaDaemonStart(containerRef, run);
-        await applyResourcesBeforeStart(containerRef, vpsResources(cfg), run);
-        await run(["start", containerRef]);
+        await startCuaContainer(containerRef, vpsResources(cfg), run);
       } else {
         // Skips the usability check (stop and remove shut down a broken or outdated container); ownership labels are the only gate.
         if (action === "remove" && before.container === "missing") return before;

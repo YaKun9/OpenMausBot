@@ -16,7 +16,7 @@ import { delimiter, isAbsolute, join, relative } from "node:path";
 import { stripWorkspaceCredentialEnv } from "../credential-env.ts";
 import { installStandaloneEngine, standaloneCurrentVersion, standaloneRoot, type StandaloneInstallOptions } from "../engine-standalone.ts";
 import { augmentedPath, findCliCandidates } from "../env-path.ts";
-import { GH_STANDALONE } from "./gh-release.ts";
+import { GH_PRIVACY_ENV, GH_STANDALONE } from "./gh-release.ts";
 import { parseGhVersion, versionAtLeast } from "./gh-output.ts";
 
 /** The first release recorded taking `--clipboard=false` and `--insecure-storage` (fixtures/2.102.0); 2.40.1 refuses
@@ -98,10 +98,7 @@ export function ownGhEnv(folders: { home: string; config: string }, base: NodeJS
     // A session bus address that leads nowhere: godbus takes a set address as it is, so the keyring is simply unavailable.
     // Unset, it would find the person's session bus at /run/user/<uid>/bus by the uid and reach their Secret Service.
     DBUS_SESSION_BUS_ADDRESS: `unix:path=${folders.home}/.run/no-bus`,
-    GH_NO_UPDATE_NOTIFIER: "1",
-    GH_NO_EXTENSION_UPDATE_NOTIFIER: "1",
-    GH_TELEMETRY: "false",
-    DO_NOT_TRACK: "1",
+    ...GH_PRIVACY_ENV,
     GH_PROMPT_DISABLED: "1",
     GH_SPINNER_DISABLED: "1",
     NO_COLOR: "1",
@@ -114,7 +111,7 @@ export function ownGhEnv(folders: { home: string; config: string }, base: NodeJS
 
 /** The person's own gh reads their own sign-in: their environment, without the workspace's credentials. */
 export function personalGhEnv(base: NodeJS.ProcessEnv = process.env): Record<string, string> {
-  const env: Record<string, string | undefined> = { ...base, PATH: augmentedPath(), GH_NO_UPDATE_NOTIFIER: "1", GH_PROMPT_DISABLED: "1", GH_SPINNER_DISABLED: "1", NO_COLOR: "1" };
+  const env: Record<string, string | undefined> = { ...base, ...GH_PRIVACY_ENV, PATH: augmentedPath(), GH_PROMPT_DISABLED: "1", GH_SPINNER_DISABLED: "1", NO_COLOR: "1" };
   stripWorkspaceCredentialEnv(env);
   for (const name of Object.keys(env)) if (name.startsWith("OMB_")) delete env[name];
   return Object.fromEntries(Object.entries(env).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
@@ -151,7 +148,7 @@ export function createGhTools(options: GhToolsOptions): GhTools {
     version(file) {
       let known = versions.get(file);
       if (!known) {
-        known = run(file, ["--version"], { PATH: process.env.PATH ?? "", GH_NO_UPDATE_NOTIFIER: "1", ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}) }).then((result) => (result.code === 0 ? parseGhVersion(result.stdout) : null));
+        known = run(file, ["--version"], { ...GH_PRIVACY_ENV, PATH: process.env.PATH ?? "", ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}) }).then((result) => (result.code === 0 ? parseGhVersion(result.stdout) : null));
         versions.set(file, known);
       }
       return known;
