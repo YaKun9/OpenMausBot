@@ -177,7 +177,7 @@ describe("Antigravity sign-in lifecycle", () => {
     const other = join(antigravityProfileDirectory("antigravity-other"), "antigravity-acp", "acp_token.json");
     for (const file of [token, other]) {
       mkdirSync(dirname(file), { recursive: true });
-      writeFileSync(file, "{}", { mode: 0o600 });
+      writeFileSync(file, JSON.stringify({ client_id: "fixture", client_secret: "fixture", refresh_token: "fixture" }), { mode: 0o600 });
     }
     const instance = await AntigravityDriver.create({
       instanceId, displayName: "Antigravity", enabled: true,
@@ -185,7 +185,11 @@ describe("Antigravity sign-in lifecycle", () => {
       environment: { FAKE_ACP_AUTH_METHOD: "oauth-personal" },
     });
     try {
-      expect((await instance.snapshot()).authenticated).toBe(true);
+      const fetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Unexpected network request"));
+      const snapshot = await instance.snapshot();
+      expect(snapshot.authenticated).toBe(true);
+      expect(snapshot.account).toBeUndefined();
+      expect(fetch).not.toHaveBeenCalled();
       expect(instance.signOut).toBeTypeOf("function");
       await instance.signOut!();
       expect(existsSync(token)).toBe(false);

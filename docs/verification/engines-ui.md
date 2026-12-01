@@ -58,7 +58,7 @@ recreating a removed fixture directory.
    grid, in unrelated providers, or in read-only managed cards. Provider-icon
    editing controls should not appear. Repeat at a 390px viewport.
    Repeat with **Add Google account** inside Antigravity. Toggle its sample
-   connection and confirm `google@example.test` appears without losing the
+   connection and confirm **Signed in with Google** appears without losing the
    account-name draft. A failed save must leave the draft editable.
 7. Expand Codex, choose **Google Gemini** under **Provider icon**, and reload.
    The selected icon should persist while sibling instances keep their icons.
@@ -91,7 +91,7 @@ pnpm exec vitest run src/state/engine-refresh.test.ts src/components/EngineSetup
 
 ```sh
 pnpm exec vitest run scripts/verify-engines-ui.test.mjs
-pnpm exec vitest run server/antigravity-account-api.test.ts server/drivers/antigravity-account.test.ts src/components/ChatGptPlanSignIn.interaction.test.ts
+pnpm exec vitest run server/antigravity-account-api.test.ts server/drivers/antigravity.test.ts src/components/ChatGptPlanSignIn.interaction.test.ts
 pnpm exec vitest run src/components/EngineLibrary.test.ts src/components/EnginesSettings.test.ts src/components/EngineSetup.test.ts src/components/ClaudeSignIn.test.ts src/components/ClaudeSignIn.interaction.test.ts src/components/ChatGptPlanSignIn.interaction.test.ts src/components/DeviceSignIn.test.ts src/components/GrokSignIn.interaction.test.ts src/components/EngineSetup.grok.test.ts src/components/EngineUpdateNotice.test.ts src/components/settings/SettingsWindow.test.ts src/components/ModelPicker.test.ts
 pnpm typecheck
 pnpm i18n:check

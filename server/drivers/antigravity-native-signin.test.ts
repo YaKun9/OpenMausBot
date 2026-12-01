@@ -109,7 +109,16 @@ describe.skipIf(WINDOWS)("signing in to the native Antigravity CLI", () => {
     expect(existsSync(credentials(instanceId))).toBe(true);
     // The CLI itself accepts a session: the sign-in is valid, whatever file MausBot looks at.
     expect(await sessionAcceptedAt(fixture, antigravityProfileDirectory(instanceId))).toBe(true);
-    expect(await instance.snapshot()).toMatchObject({ authenticated: true });
+    writeFileSync(credentials(instanceId), JSON.stringify({ token: { access_token: "fixture", expiry: "2099-01-01T00:00:00Z" } }));
+    const fetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Unexpected network request"));
+    try {
+      const snapshot = await instance.snapshot();
+      expect(snapshot.authenticated).toBe(true);
+      expect(snapshot.account).toBeUndefined();
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      fetch.mockRestore();
+    }
     const { done } = await turn(instance, "native-terminal", fixture.directory);
     expect(done).toMatchObject({ ok: true });
     expect(fixture.methods()).toContain("session/prompt");
