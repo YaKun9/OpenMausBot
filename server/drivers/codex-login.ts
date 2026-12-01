@@ -1,5 +1,6 @@
 // Codex keeps its own login in <CODEX_HOME>/auth.json unless config.toml moves it to the keyring
 // (`cli_auth_credentials_store`, "file" by default in codex-cli 0.160.1).
+import { codexLaunch } from "./codex-process.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { execCli } from "../procs.ts";
@@ -33,7 +34,7 @@ export type CodexLoginStatus = "signed-in" | "signed-out" | "unknown";
 /** `apiKey` is true for an API-key login, which `codex logout` as a ChatGPT sign-out cannot confirm. */
 /** `busy`: the check could not finish (out of time, killed, no room to start it), which says nothing about the login. */
 export function readCodexLogin(cli: string, env: Env): Promise<{ status: CodexLoginStatus; apiKey: boolean; busy?: true }> {
-  return new Promise((resolve) => execCli(cli, ["login", "status"], { timeout: 8000, env }, (err, stdout, stderr) => {
+  return new Promise((resolve) => execCli(...codexLaunch(cli, ["login", "status"]), { timeout: 8000, env }, (err, stdout, stderr) => {
     const said = `${stdout}\n${stderr ?? ""}`;
     const signedIn = !err && codexReportsLogin(said);
     resolve({

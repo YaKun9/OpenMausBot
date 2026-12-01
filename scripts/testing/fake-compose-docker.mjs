@@ -125,8 +125,6 @@ function inspect(format, target) {
     }
     return out(`${omb.status} ${omb.restarts} ${omb.image}`);
   }
-  // Where /data is on the host: the volume's folder here (update-runner.sh reads its owner).
-  if (format.includes(".Mounts") && !format.includes(".Name")) return out(volume(state.dataVolume));
   if (format.includes(".Mounts")) return out(state.dataVolume);
   // A container's id and when it started: both stay the same across a run that stopped nothing.
   if (format === "{{.Id}} {{.State.StartedAt}}") return out(`${omb.id} ${omb.started ?? "start-0"}`);

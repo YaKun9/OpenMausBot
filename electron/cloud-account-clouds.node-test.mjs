@@ -69,11 +69,6 @@ test("the session's Clouds: each other own Cloud pairs with its id, and only a g
   const state = await f.client.start();
   assert.deepEqual(state.clouds.map(cloud => cloud.id), ["c-home", "c-a", "c-team"]);
   assert.deepEqual(state.addCloud, { canAdd: true });
-  assert.equal(state.latestVersion, undefined, "no newest release named: none");
-  f.session = { ...f.session, latestVersion: "0.1.130" };
-  assert.equal((await f.client.refresh()).latestVersion, "0.1.130");
-  f.session = { ...f.session, latestVersion: "<script>" };
-  assert.equal((await f.client.refresh()).latestVersion, undefined);
   assert.deepEqual([HOME, CLIENT_A, TEAM, "https://evil.example.test", null].map(origin => f.client.isOwnCloud(origin)), [true, true, false, false, false], "a team's Cloud is not the person's own");
   f.pairing = body => [200, grant(body?.cloudId === "c-a" ? CLIENT_A : HOME)];
   assert.deepEqual(await f.client.pairHome("c-a"), { origin: CLIENT_A, code: "ABCD-EFGH-JK23", expiresAt: NOW + 60_000 });

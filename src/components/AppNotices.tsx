@@ -3,26 +3,24 @@ import type { CloudAccountState } from "../../electron/cloud-account.mjs";
 import type { ConfigStatus } from "@/state/config-status";
 import { api, useStore } from "@/state/store";
 import { appVersion } from "@/lib/app-links";
-import { track } from "@/lib/analytics";
-import { announcementConditions, announcementPlan, announcementPlatform, announcementSurface, markLaunchAnnouncement, pickAnnouncement, rememberCardSeen, reportAnnouncement, useAnnouncementCards, type SeenRecord } from "@/lib/announcements";
+import { announcementConditions, announcementPlan, announcementPlatform, announcementSurface, markLaunchAnnouncement, pickAnnouncement, rememberCardSeen, useAnnouncementCards, type SeenRecord } from "@/lib/announcements";
 import { brandStatus } from "@/lib/brand";
 import { cloudNoticeKind, cloudPlanView, cloudTrialNotice, cloudTrialView } from "@/lib/cloud-plan";
 import { jobRoutine, useCloudIntent } from "@/lib/cloud-intent";
 import { CLOUD_INTENT_GIVEN, cloudSetupStage } from "@/lib/cloud-setup";
 import { cornerPopupWaits, firstChatQuiet, firstReplyPending } from "@/lib/corner-popup";
-import { ANNOUNCEMENT_NOTICE, BOAT_OFFER_NOTICE, CLOUD_INTRO, CLOUD_NOTICE, CLOUD_TRIAL_NOTICE, dismissNotice, dismissNotices, EARLIER_WHATS_NEW_NOTICE, GROK_MOVE_NOTICE, launchNotice, markLaunchNotice, MODELGO_OFFER_NOTICE, nextNotice, noticeSeen, PHONE_UPDATE_NOTICE, phoneUpdateHint, PREVIOUS_WHATS_NEW_NOTICE, PRODUCT_HUNT_NOTICE, TOGETHER_NOTICE, SIMPLE_MODE_NOTICE, STAR_NOTICE, TEAMS_NOTICE, TWO_PLACES_NOTICE, UPDATES_CONSENT_NOTICE, usedBefore, WHATS_NEW_NOTICE } from "@/lib/notices";
+import { ANNOUNCEMENT_NOTICE, CLOUD_INTRO, CLOUD_NOTICE, CLOUD_TRIAL_NOTICE, dismissNotice, dismissNotices, EARLIER_WHATS_NEW_NOTICE, GROK_MOVE_NOTICE, launchNotice, markLaunchNotice, MODELGO_OFFER_NOTICE, nextNotice, noticeSeen, PHONE_UPDATE_NOTICE, phoneUpdateHint, PREVIOUS_WHATS_NEW_NOTICE, PRODUCT_HUNT_NOTICE, TOGETHER_NOTICE, SIMPLE_MODE_NOTICE, STAR_NOTICE, TEAMS_NOTICE, TWO_PLACES_NOTICE, UPDATES_CONSENT_NOTICE, usedBefore, WHATS_NEW_NOTICE } from "@/lib/notices";
 import { rememberNoticeSeen } from "@/lib/announcement-history";
-import { reportTeams, teamsAction } from "@/lib/teams-whats-new";
+import { teamsAction } from "@/lib/teams-whats-new";
 import { useTwoPlaces } from "@/lib/two-places";
 import { togetherSlideShown, useTogetherNoticeDrawn, useTogetherNoticeDue } from "@/lib/places-together";
 import { SIMPLE_ONLY } from "@/lib/simple-only";
 import { useAdvancedBackDue, useNewLookDue } from "@/lib/new-look";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { useSimpleModePromptSeen } from "@/lib/simple-mode-prompt";
-import { reportWhatsNew, togetherSlideDue, WHATS_NEW_SOURCES, whatsNewAudience, whatsNewCarousel, type WhatsNewAction, type WhatsNewSlide } from "@/lib/whats-new";
+import { togetherSlideDue, WHATS_NEW_SOURCES, whatsNewAudience, whatsNewCarousel } from "@/lib/whats-new";
 import { cloudSignInDue, welcomeFinishedThisLaunch, type WelcomeViewer } from "@/lib/onboarding";
 import { launchDialogShown, markLaunchDialog } from "@/lib/launch-dialogs";
-import { useUpdaterState } from "@/lib/updater";
 import { phonePairingSettingsAction } from "@/lib/phone-pairing";
 import { activeLocale } from "@/lib/i18n";
 import { AnnouncementCard, announcementPlaceAction } from "./AnnouncementCard";
@@ -30,15 +28,15 @@ import { engineReady } from "./EngineLibrary";
 import { CLOUD_NOTICE_CARD, cloudNoticeStep, CloudNoticeCard } from "./CloudNotice";
 import { useMoveQuiet } from "./CloudSendStrip";
 import { CloudTrialNoticeCard, useCloudPlanSnapshot } from "./CloudTrialNotice";
-import { GrokMovePopup, reportGrokMovePopup, type GrokMovePopupAction } from "./GrokMovePopup";
+import { GrokMovePopup, type GrokMovePopupAction } from "./GrokMovePopup";
 import { GrokMoveDialog } from "./lazy-screens";
 import { useDesktopNotices, useOtherDialogOpen } from "./notice-dialogs";
 import { localDesktopPage } from "./onboarding/WelcomeGate";
 import { UpdatesConsentDialog, updatesConsentBridge, useUpdatesConsent } from "./UpdatesConsent";
 import { useMausBotWelcomeDue } from "./MausBotWelcome";
-import { NewLookNotice, reportNewLook } from "./NewLookNotice";
+import { NewLookNotice } from "./NewLookNotice";
 import { PhoneUpdateCard, phonesToTell, useRetiredLinkPhones } from "./PhoneUpdateNotice";
-import { reportSimpleModePrompt, SimpleModePrompt } from "./SimpleModePrompt";
+import { SimpleModePrompt } from "./SimpleModePrompt";
 import { TwoPlacesCard } from "./TwoPlacesCard";
 import { TogetherNotice } from "./TogetherNotice";
 import { TeamsPopup } from "./whats-new/TeamsPopup";
@@ -64,15 +62,12 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   const [trialOpen, setTrialOpen] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [simpleShown, setSimpleShown] = useState(false);
   const [announcementShown, setAnnouncementShown] = useState<string | null>(null);
-  const [grokShown, setGrokShown] = useState(false);
   const [grokOpen, setGrokOpen] = useState(false);
   const [grokLanded, setGrokLanded] = useState(false);
   const consentHere = (local || viewer?.cloudHome === true) && brandStatus().source !== "file";
   const consent = useUpdatesConsent(consentHere ? updatesConsentBridge() : undefined);
   const [consentDone, setConsentDone] = useState(false);
-  const updater = useUpdaterState();
   const intent = useCloudIntent();
   const moving = useMoveQuiet(now);
   const mausBot = useMausBotWelcomeDue(viewer);
@@ -145,7 +140,7 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   const setupHere = cloudSignInDue(viewer, state, engineReady)
     || ["waiting", "shown"].includes(cloudSetupStage({ viewer, connected: state.connected, enginesKnown: state.instances.length > 0,
       engineReady: state.instances.some(engineReady), onboarding: setupRecord, planned: Boolean(jobRoutine(state.routines, intent.sent)) }));
-  const waits = cornerPopupWaits(state, updater, { quiet, idle: true, viewer, duringFirstChat: true }) || Boolean(state.cloudAdd) || state.cloudHowTo || setupHere;
+  const waits = cornerPopupWaits(state, { quiet, idle: true, viewer, duringFirstChat: true }) || Boolean(state.cloudAdd) || state.cloudHowTo || setupHere;
   const kind = view ? cloudNoticeKind(view, account) : null;
   // Promotions never land on a new install's first chat: they wait for its first reply, and the full-screen What's new popup
   // also for a launch after the one whose welcome just finished. Account and billing notices keep their own rules.
@@ -216,7 +211,6 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
     [CLOUD_NOTICE]: !view ? false : view.kind === "unknown" ? null
       : Boolean(kind && !noticeSeen(record, CLOUD_NOTICE_CARD[kind].dismissed)),
     [TOGETHER_NOTICE]: togetherFact,
-    [BOAT_OFFER_NOTICE]: false,
     [ANNOUNCEMENT_NOTICE]: announcementNow,
     [STAR_NOTICE]: false,
   }, () => false, launch, closed);
@@ -230,19 +224,11 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
     if (notice === CLOUD_TRIAL_NOTICE && trialOpen !== shownKey) {
       setTrialOpen(shownKey);
       void planBridge?.noticeSeen?.().catch(() => {});
-    } else if (shownKey === SIMPLE_MODE_NOTICE && !simpleShown) {
-      setSimpleShown(true);
-      if (SIMPLE_ONLY || advancedBack) reportNewLook("shown", advancedBack);
-      else reportSimpleModePrompt("shown");
     } else if (notice === ANNOUNCEMENT_NOTICE && announcement && announcementShown !== announcement.id) {
       setAnnouncementShown(announcement.id);
       markLaunchAnnouncement(announcement.id);
-      reportAnnouncement(announcement, "shown");
     } else if (shownKey === TOGETHER_NOTICE) {
       setTogetherOpen(true);
-    } else if (shownKey === GROK_MOVE_NOTICE && !grokShown) {
-      setGrokShown(true);
-      reportGrokMovePopup("shown");
     }
   }, [shownKey]);
 
@@ -257,7 +243,7 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
 
   if (notice === GROK_MOVE_NOTICE) {
     const done = (action: GrokMovePopupAction) => {
-      reportGrokMovePopup(action); close(); save(GROK_MOVE_NOTICE);
+      close(); save(GROK_MOVE_NOTICE);
       void desktop?.seen(GROK_MOVE_NOTICE).catch(() => {});
       if (action === "start") setGrokOpen(true);
     };
@@ -267,7 +253,7 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   const writer = { team, desktop, saved: (config: ConfigStatus) => dispatch({ type: "configStatus", config }) };
   if (notice === TEAMS_NOTICE) {
     const done = () => { close(); rememberNoticeSeen(TEAMS_NOTICE, record, writer); };
-    return <TeamsPopup action={teams} onStep={step => reportTeams(step, teams)} onDone={done} onStart={() => dispatch({ type: "openCloudAdd", source: WHATS_NEW_SOURCES.team })} />;
+    return <TeamsPopup action={teams} onDone={done} onStart={() => dispatch({ type: "openCloudAdd", source: WHATS_NEW_SOURCES.team })} />;
   }
 
   if (notice === PHONE_UPDATE_NOTICE && retiredPhones?.length) {
@@ -283,13 +269,12 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   }
 
   if (notice === WHATS_NEW_NOTICE && whatsNew) {
-    const report = (action: WhatsNewAction, slide: WhatsNewSlide) => {
+    const togetherSeen = () => {
       // Shown here, the notice of the bots together is done: kept in this carousel, and never in the corner after.
-      if (action === "seen" && slide === "together" && !togetherSlideKept) { setTogetherSlideKept(true); void togetherSlideShown(); }
-      reportWhatsNew(action, slide, whatsNew);
+      if (!togetherSlideKept) { setTogetherSlideKept(true); void togetherSlideShown(); }
     };
     const done = () => { close(); rememberNoticeSeen(WHATS_NEW_NOTICE, record, writer, [PREVIOUS_WHATS_NEW_NOTICE, EARLIER_WHATS_NEW_NOTICE, TEAMS_NOTICE, MODELGO_OFFER_NOTICE]); };
-    return <WhatsNewPopup view={whatsNew} report={report} onDone={done} onBuy={slide => dispatch({ type: "openCloudAdd", source: WHATS_NEW_SOURCES[slide] })}
+    return <WhatsNewPopup view={whatsNew} onTogetherSeen={togetherSeen} onDone={done} onBuy={slide => dispatch({ type: "openCloudAdd", source: WHATS_NEW_SOURCES[slide] })}
       onOpenApps={() => dispatch({ type: "showPublishedApps" })} />;
   }
 
@@ -313,14 +298,14 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
     return <CloudNoticeCard kind={kind} busy={busy} failed={failed} onAction={act} onNotNow={() => { close(); save(CLOUD_NOTICE_CARD[kind].dismissed); }} />;
   }
   if (notice === TWO_PLACES_NOTICE && two.suggest) {
-    const { key, kind } = two.suggest;
+    const { key } = two.suggest;
     return <TwoPlacesCard key={key} suggest={two.suggest}
-      onBring={() => { track("two_places_card", { action: "bring", kind }); return two.accept(key).then(close); }}
-      onDismiss={() => { track("two_places_card", { action: "not_now", kind }); two.dismiss(key); close(); }} />;
+      onBring={() => { return two.accept(key).then(close); }}
+      onDismiss={() => { two.dismiss(key); close(); }} />;
   }
   if (notice === ANNOUNCEMENT_NOTICE && announcement) {
-    const done = (action: "primary" | "secondary" | "close") => {
-      reportAnnouncement(announcement, action); close(); rememberCardSeen(seenRecord, announcement.id, remembering);
+    const done = () => {
+      close(); rememberCardSeen(seenRecord, announcement.id, remembering);
     };
     return <AnnouncementCard key={announcement.id} card={announcement} onDone={done} open={place => dispatch(announcementPlaceAction(place))} />;
   }

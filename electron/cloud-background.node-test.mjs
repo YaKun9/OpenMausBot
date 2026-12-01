@@ -30,7 +30,7 @@ function app({ paid = false, admin = () => undefined, attended = () => false } =
   const timers = { set: (work, ms) => { const timer = { work, at: clock + Math.max(0, ms) }; queue.push(timer); return timer; }, clear: (timer) => { const at = queue.indexOf(timer); if (at >= 0) queue.splice(at, 1); } };
   const session = () => ({ cloudContractVersion: 1, expiresAt: clock + 30 * 24 * HOUR, device: { id: "device-1" }, account: { id: "acct-1", email: "person@example.test" },
     entitlement: paid ? { plan: "pro", tier: "personal", status: "active", expiresAt: clock + 20 * 24 * HOUR, version: 3 } : { plan: "free", status: "inactive", expiresAt: null, version: 0 },
-    ...(paid ? { cloud: { state: "ready", origin: CLOUD } } : {}), clouds: [], latestVersion: "0.1.182" });
+    ...(paid ? { cloud: { state: "ready", origin: CLOUD } } : {}), clouds: [] });
   const healthy = (key) => {
     if (key === "GET session") return json(session());
     if (key === "POST move-status") return json({ cloudContractVersion: 1, recorded: true });

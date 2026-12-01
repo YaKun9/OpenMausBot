@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/state/store";
 import { EMPTY_ONBOARDING, type OnboardingStatus } from "@/lib/onboarding";
-import { BOAT_OFFER_NOTICE, CLOUD_INTRO, GROK_MOVE_NOTICE, MODELGO_OFFER_NOTICE, PRODUCT_HUNT_NOTICE, TEAMS_NOTICE } from "@/lib/notices";
+import { CLOUD_INTRO, GROK_MOVE_NOTICE, MODELGO_OFFER_NOTICE, PRODUCT_HUNT_NOTICE, TEAMS_NOTICE } from "@/lib/notices";
 import { announcementHistory, announcementsReadAt, announcementsUnread, BUILT_IN_ANNOUNCEMENTS, firstListedVersion, markAnnouncementsRead, READ_BASELINE, readMark,
-  rememberNoticeSeen, withDownloadedUpdate, type HistoryFacts, type PersonRecord } from "./announcement-history";
+  rememberNoticeSeen, type HistoryFacts, type PersonRecord } from "./announcement-history";
 import type { ReleaseEntry } from "../../shared/release-notes";
 import { announcementsReadAt as readMarkOf, newestReadMarkOnly, personalHints, teamPersonalHint } from "../../shared/cloud-hints";
 import type { AnnouncementCard } from "../../shared/announcements";
@@ -47,7 +47,7 @@ describe("the built-in announcements", () => {
 
   it("never lists sponsored offers or trial promotions", () => {
     const seen = ids(desktopHere);
-    for (const id of [PRODUCT_HUNT_NOTICE, BOAT_OFFER_NOTICE, MODELGO_OFFER_NOTICE, CLOUD_INTRO]) expect(seen).not.toContain(id);
+    for (const id of [PRODUCT_HUNT_NOTICE, MODELGO_OFFER_NOTICE, CLOUD_INTRO]) expect(seen).not.toContain(id);
   });
 
   it("a card from the file sits by its starts, else by when the file changed, among them", () => {
@@ -104,25 +104,12 @@ describe("releases", () => {
     expect(listed({ ...desktopHere, branded: true }).some(item => item.source === "release")).toBe(false);
   });
 
-  it("a downloaded update the list lacks gets a row on top from its own notes; one the list has keeps its own; none when branded", () => {
-    const items = listed(desktopHere);
-    const update = { version: "0.1.176", notes: release("0.1.176", "2026-11-22T00:00:00Z") };
-    const withUpdate = withDownloadedUpdate(items, update, false, NOW);
-    expect(withUpdate[0]).toMatchObject({ source: "release", id: "release-0.1.176", pending: true });
-    expect(withUpdate[0]!.at).toBeGreaterThanOrEqual(items[0]!.at);
-    expect(withDownloadedUpdate(items, { ...update, version: "0.1.175" }, false, NOW)).toBe(items);
-    expect(withDownloadedUpdate(items, update, true, NOW)).toBe(items);
-    expect(withDownloadedUpdate(items, null, false, NOW)).toBe(items);
-  });
-
-  it("raise the dot only after the version first listed here, and only when newer than the last look; a downloaded update's own row never does", () => {
+  it("raise the dot only after the version first listed here, and only when newer than the last look", () => {
     const items = listed(desktopHere).filter(item => item.id !== "later");
     expect(announcementsUnread(items, read("0.1.175")), "a new install is not told about every release before it").toBe(false);
     expect(announcementsUnread(items, read("0.1.173")), "the next release after it").toBe(true);
     expect(announcementsUnread(items, read("0.1.173", [TEAMS_NOTICE, readMark(Date.parse("2026-11-22T00:00:00Z"))])), "looked since").toBe(false);
     expect(announcementsUnread(items, read(null)), "nothing kept: releases never raise it").toBe(false);
-    const pending = withDownloadedUpdate(items, { version: "0.1.176", notes: release("0.1.176", "2026-11-22T00:00:00Z") }, false, NOW);
-    expect(announcementsUnread(pending, read("0.1.175"))).toBe(false);
   });
 
   it("the first version listed is kept from the first time, and is the running one when nothing can be kept", () => {

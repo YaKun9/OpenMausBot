@@ -147,9 +147,18 @@ function fixture({
   };
   const calls: Array<{ args: string[]; options?: { input?: string; timeoutMs?: number } }> = [];
   const state = { image, container, running, imageLabelsMatch, inspectedImageId, containerImageId };
+  let launcher = "#!/bin/sh\nexec cua-driver serve --socket fixture\n";
   const runner: VpsCommandRunner = async (args, options) => {
     calls.push({ args, options });
     const command = args[2];
+    if (command === "cp" && args[3]!.endsWith(":/usr/local/bin/start-openmausbot-cua-driver.sh")) {
+      writeFileSync(args[4]!, launcher, { mode: 0o755 });
+      return { stdout: "", stderr: "" };
+    }
+    if (command === "cp" && args[4]!.endsWith(":/usr/local/bin/start-openmausbot-cua-driver.sh")) {
+      launcher = readFileSync(args[3]!, "utf8");
+      return { stdout: "", stderr: "" };
+    }
     if (command === "image") {
       // The real daemon phrases a clean absence this way; anything else reads as a transport failure.
       if (!state.image) throw new Error(`Error: No such image: ${VPS_IMAGE}`);
@@ -682,6 +691,8 @@ describe("VPS computer", () => {
       "CUA_DRIVER_INSTALL_CHANNEL=python_package",
       "-e",
       "CUA_DRIVER_RS_TELEMETRY_ENABLED=0",
+      "-e",
+      "CUA_DRIVER_RS_UPDATE_CHECK=false",
       vpsContainerName(BOT_ID),
       "/usr/local/libexec/openmausbot/cua-driver",
       "mcp",

@@ -178,7 +178,7 @@ describe("reading the licence again while the server runs", () => {
   it("uses licence files on a server install and any other server, never on a desktop, a Cloud home or a hosted workspace", () => {
     const docker = (path: string) => path === "/.dockerenv";
     const nothing = () => false;
-    const base = { desktopManaged: false, cloudHome: false, hostedWorkspace: false, serverRoot: join(data, "dist-server"), env: {} };
+    const base = { desktopManaged: false, cloudHome: false, hostedWorkspace: false, env: {} };
     expect(licensePlace({ ...base, exists: docker })).toBe("server");
     expect(licensePlace({ ...base, exists: nothing, env: { OMB_PODMAN_SERVICE: "1" } })).toBe("server");
     expect(licensePlace({ ...base, exists: (path) => path === "/run/.containerenv" })).toBe("server");

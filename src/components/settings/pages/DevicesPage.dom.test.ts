@@ -59,7 +59,7 @@ function install(tailscaleProblem?: CompanionState["tailscaleProblem"]) {
   ];
   environments = {
     state: vi.fn(async () => ({ localOrigin: "http://127.0.0.1:8799", remote: false, packaged: true, activeId: "local", environments: [...saved] })),
-    status: vi.fn(async () => [{ id: "vps", state: vpsState, since: NOW, version: "0.1.180", behind: false, install: "docker" }]),
+    status: vi.fn(async () => [{ id: "vps", state: vpsState, since: NOW, version: "0.1.180", install: "docker" }]),
     switch: vi.fn(async () => {}), forget: vi.fn(async () => {}), retry: vi.fn(async () => {}),
   };
   workspaces = {
@@ -175,6 +175,27 @@ async function render(over: Partial<SettingsShell["ctx"]> = {}, shellOver: Parti
 }
 
 describe("the Devices page", () => {
+  it("shows the paired-phone computer name on this computer when Advanced is enabled", async () => {
+    session = { kind: "loopback", trust: "owner" };
+    companion = { ...companion, routes: { wifi: off, relay: off, tailscale: { on: true, since: NOW, name: "ada.tail1.ts.net", computers: true }, https: off }, tailnetShare: { on: true, origin: "https://ada.tail1.ts.net:8799", https: true, problem: null } };
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const path = new URL(String(input), "http://127.0.0.1").pathname;
+      requests.push(`${init?.method ?? "GET"} ${path} ${init?.body ?? ""}`);
+      if (path === "/api/auth/session") return Response.json(session);
+      if (path === "/api/config") return Response.json({ membership: { authority: "local", pairingCodes: true }, computerName: "garage" });
+      return Response.json({ sessions: [], current: null, pairings: [] });
+    });
+
+    await render({ here: true, advanced: true });
+
+    expect($<HTMLInputElement>("[data-computer-name] input")?.value).toBe("garage");
+    await act(async () => $<HTMLInputElement>("[data-computer-name] input")!.focus());
+    await type("[data-computer-name] input", "garage-voice");
+    await act(async () => $<HTMLInputElement>("[data-computer-name] input")!.blur());
+    await settle();
+    expect(requests).toContain('PATCH /api/config {"computerName":"garage-voice"}');
+  });
+
   it("lists this computer first, then each group by what a person calls it, every row with its state in a mark and words", async () => {
     await render();
     expect($("[data-device-node=here]")?.textContent).toContain("This computer");
@@ -1293,8 +1314,8 @@ describe("the top of the page", () => {
   it("puts the rows that need the person first in each group, the rest in their own order", async () => {
     saved = [...saved, { id: "nas", kind: "remote", name: "Attic box", origin: "https://attic.example.com" }];
     environments.status.mockImplementation(async () => [
-      { id: "vps", state: "cantReach", since: NOW, version: "0.1.180", behind: false, install: "docker" },
-      { id: "nas", state: "connected", since: NOW, version: "0.1.180", behind: false, install: "docker" },
+      { id: "vps", state: "cantReach", since: NOW, version: "0.1.180", install: "docker" },
+      { id: "nas", state: "connected", since: NOW, version: "0.1.180", install: "docker" },
     ]);
     await render();
     expect([...document.querySelectorAll("[data-settings-block=group-servers] [data-device-node]")].map((node) => node.getAttribute("data-device-node")))

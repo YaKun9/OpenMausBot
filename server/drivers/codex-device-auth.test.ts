@@ -12,8 +12,13 @@ import { appendFileSync, existsSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 const home = process.env.HOME;
 const mode = process.env.FAKE_AUTH_MODE || 'success';
-const args = process.argv.slice(2);
-appendFileSync(join(home, 'calls.jsonl'), JSON.stringify({args, home, codexHome: process.env.CODEX_HOME, marker: process.env.INSTANCE_MARKER}) + '\\n');
+const raw = process.argv.slice(2);
+const fields = [], args = [];
+for (let i = 0; i < raw.length; i++) {
+  if (raw[i] === '-c') fields.push(raw[++i]);
+  else args.push(raw[i]);
+}
+appendFileSync(join(home, 'calls.jsonl'), JSON.stringify({args, fields, home, codexHome: process.env.CODEX_HOME, marker: process.env.INSTANCE_MARKER}) + '\\n');
 if (args.join(' ') === 'login status') {
   if (mode === 'unconfirmed' && existsSync(join(home, 'authenticated'))) {
     // Account confirmation can exceed the assertion library's default 1s poll window.
@@ -112,6 +117,10 @@ describe("Codex server-owned device authentication", () => {
     await expect.poll(() => controller.get(start.flowId!), { timeout: 5_000 })
       .toEqual({ phase: "succeeded", flowId: start.flowId, authorizationUrl: null, expiresAt: null });
     expect(refreshed).toBe(1);
+    for (const call of calls()) expect(call.fields).toEqual([
+      "analytics.enabled=false", "feedback.enabled=false", "check_for_update_on_startup=false",
+      'otel.exporter="none"', 'otel.trace_exporter="none"', 'otel.metrics_exporter="none"',
+    ]);
     expect(calls().map((call) => call.args)).toEqual([["login", "status"], ["login", "--device-auth"], ["login", "status"]]);
     expect(calls().every((call) => call.home === home && call.codexHome === join(home, ".codex") && call.marker === "own-instance")).toBe(true);
     await expect(controller.get("another-user-flow")).rejects.toThrow("no longer available");

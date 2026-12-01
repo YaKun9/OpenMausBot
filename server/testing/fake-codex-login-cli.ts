@@ -10,7 +10,8 @@ if (process.env.OMB_DEVICE_AUTH_FIXTURE !== "1" || !home || !isAbsolute(home)) {
 }
 const authenticated = join(home, ".omb-fake-codex-authenticated");
 const approved = join(home, ".omb-fake-codex-login-approved");
-const args = process.argv.slice(2).join(" ");
+const argv = process.argv.slice(2);
+const args = argv.filter((arg, index) => arg !== "-c" && argv[index - 1] !== "-c").join(" ");
 
 if (args === "--version") {
   process.stdout.write("codex-cli 0.153.4\n");

@@ -21,10 +21,6 @@ import {
   runCodexOneShot,
 } from "./codex-background-text.ts";
 
-vi.mock("./codex-release.ts", async (importOriginal) => ({
-  ...await importOriginal<typeof import("./codex-release.ts")>(),
-  readLatestCodexRelease: async () => null,
-}));
 
 const FAKE_CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "testing", "fake-codex-app-server.ts");
 

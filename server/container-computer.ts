@@ -2,7 +2,7 @@
 import { execFileInGroupAsync } from "./group-exec.ts";
 import { createHash, randomBytes } from "node:crypto";
 import { lstatSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -88,13 +88,12 @@ export interface LocalVmTarget {
   workspaceDir: string;
   viewerPort: number | null;
   label: string;
+  /** The bot this per-bot desktop belongs to; absent for shared and pool targets. */ botId?: string;
 }
 
 export const SHARED_LOCAL_VM_TARGET: LocalVmTarget = {
-  key: "shared",
-  containerName: CONTAINER,
-  workspaceDir: VM_WORKSPACE_DIR,
-  viewerPort: HOST_VIEWER_PORT,
+  key: "shared", containerName: CONTAINER,
+  workspaceDir: VM_WORKSPACE_DIR, viewerPort: HOST_VIEWER_PORT,
   label: "shared",
 };
 
@@ -108,6 +107,7 @@ export function perBotLocalVmTarget(botId: string): LocalVmTarget {
     workspaceDir: join(DATA_DIR, "vm-homes", short),
     viewerPort: null,
     label: digest,
+    botId,
   };
 }
 
@@ -469,6 +469,8 @@ export function cuaExecArgs(
     "CUA_DRIVER_INSTALL_CHANNEL=python_package",
     "-e",
     "CUA_DRIVER_RS_TELEMETRY_ENABLED=0",
+    "-e",
+    "CUA_DRIVER_RS_UPDATE_CHECK=false",
     options.container ?? CONTAINER,
     CUA_EXECUTABLE,
     ...args,
@@ -780,9 +782,9 @@ export function containerRunArgs(
     // Apple container already places each Linux container in a lightweight VM.
     common.push(...resourceArgs(desktop.resources, { swap: false }), ...desktopCapArgs(runtime), "--shm-size", "512m");
   } else {
+    if (runtime === "docker" && desktop.platform === "linux") common.push("--add-host", "host.docker.internal:host-gateway");
     common.push(
-      "--hostname",
-      target.containerName,
+      "--hostname", target.containerName,
       ...resourceArgs(desktop.resources, { swap: true }),
       "--pids-limit", String(PIDS_LIMIT),
       // Pinned: a daemon with host-mode IPC/cgroup defaults would create a container the hardening check then rejects.
@@ -804,6 +806,8 @@ export function containerRunArgs(
       : `type=bind,source=${target.workspaceDir},target=${VM_WORKSPACE_GUEST}`,
     "-e",
     `VNC_PW=${password}`,
+    "-e",
+    "CUA_DRIVER_RS_UPDATE_CHECK=false",
     "-p",
     target.viewerPort
       ? `127.0.0.1:${target.viewerPort}:${INTERNAL_VIEWER_PORT}`
@@ -839,6 +843,28 @@ async function prepareManagedImage(runtime: Runtime, runner: CommandRunner): Pro
     await runner(runtime, ["build", ...(runtime === "container" ? [] : ["--force-rm"]), "-t", IMAGE, context], 10 * 60_000); // the legacy builder keeps a failed step's container without --force-rm
   } finally {
     await rm(context, { recursive: true, force: true });
+  }
+}
+
+/** Docker and Podman can copy a file from a stopped container. The driver's startup check begins before it accepts MCP connections. */
+export async function prepareCuaDaemonStart(container: string, run: (args: string[]) => Promise<unknown>): Promise<void> {
+  const launcher = `${container}:/usr/local/bin/start-openmausbot-cua-driver.sh`;
+  const staging = await mkdtemp(join(tmpdir(), "openmausbot-cua-start-"));
+  const file = join(staging, "launcher");
+  try {
+    await run(["cp", launcher, file]);
+    const info = await lstat(file);
+    if (!info.isFile()) throw new Error("The managed Cua launcher must be a regular file.");
+    const source = await readFile(file);
+    const shebang = Buffer.from("#!/bin/sh\n");
+    const setting = Buffer.from("export CUA_DRIVER_RS_UPDATE_CHECK=false\n");
+    if (!source.subarray(0, shebang.length).equals(shebang)) throw new Error("The managed Cua launcher must start with #!/bin/sh.");
+    if (source.subarray(shebang.length, shebang.length + setting.length).equals(setting)) return;
+    await writeFile(file, Buffer.concat([shebang, setting, source.subarray(shebang.length)]));
+    await chmod(file, info.mode & 0o777);
+    await run(["cp", file, launcher]);
+  } finally {
+    await rm(staging, { recursive: true, force: true });
   }
 }
 
@@ -885,6 +911,7 @@ export async function containerComputerAction(
   } else {
     if (action === "run") await ensureVmWorkspace(platform, target, runtime);
     if (action === "start" && runtime !== "container") {
+      await prepareCuaDaemonStart(target.containerName, args => runner(runtime, args, 30_000));
       await applyResourcesBeforeStart(target.containerName, resources, (args, timeoutMs) => runner(runtime, args, timeoutMs));
     }
     const args =

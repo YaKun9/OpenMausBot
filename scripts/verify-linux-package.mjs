@@ -56,30 +56,6 @@ function requireExecutable(file) {
   }
 }
 
-// electron-updater picks its installer from resources/package-type ("deb" →
-// DebUpdater, absent → AppImageUpdater), and the app's updater reads the same
-// marker; a marker in both artifacts (or neither) silently inverts the routing.
-function requirePackageType(resources, label, expected) {
-  const marker = path.join(resources, "package-type");
-  const found = statSync(marker, { throwIfNoEntry: false })?.isFile()
-    ? readFileSync(marker, "utf8").trim()
-    : null;
-  if (found !== expected) {
-    fail(
-      `${label} package-type marker is ${JSON.stringify(found)}, expected ${JSON.stringify(expected)}`,
-    );
-  }
-}
-
-function requireUpdaterTarget(resources, label) {
-  const updateFile = path.join(resources, "app-update.yml");
-  requireFile(updateFile);
-  const update = readFileSync(updateFile, "utf8");
-  if (!/^owner: milind-soni$/m.test(update) || !/^repo: OpenMausBot$/m.test(update)) {
-    fail(`${label} app-update.yml does not point at milind-soni/OpenMausBot`);
-  }
-}
-
 function sha256(file) {
   return createHash("sha256").update(readFileSync(file)).digest("hex");
 }
@@ -418,7 +394,6 @@ for (const forbidden of ["speech-helper", "cua-driver", "cua-sdk"]) {
 }
 const unpackedCuaHashes = verifyCuaResources(resources, "linux-unpacked");
 const unpackedCloudflaredHash = verifyCloudflaredResources(resources, "linux-unpacked");
-requireUpdaterTarget(resources, "linux-unpacked");
 
 const fields = execFileSync(
   "dpkg-deb",
@@ -436,13 +411,10 @@ for (const expected of [
 }
 
 // The DEB and RPM install the same tree under /opt; check what each extracted.
-function verifySystemPackage(extracted, label, packageType) {
+function verifySystemPackage(extracted, label) {
   const appRoot = path.join(extracted, "opt", "OpenMausBot");
   requireDirectoryMode(appRoot, 0o755);
   const packageResources = path.join(appRoot, "resources");
-  // Routes the in-app updater to the package-manager hand-off.
-  requirePackageType(packageResources, label, packageType);
-  requireUpdaterTarget(packageResources, label);
   const packageHashes = verifyCuaResources(packageResources, label);
   const packageCloudflaredHash = verifyCloudflaredResources(packageResources, label);
   if (packageCloudflaredHash !== unpackedCloudflaredHash) {
@@ -487,7 +459,7 @@ function verifySystemPackage(extracted, label, packageType) {
 const extracted = mkdtempSync(path.join(tmpdir(), "omb-deb-verify-"));
 try {
   execFileSync("dpkg-deb", ["--extract", deb, extracted]);
-  verifySystemPackage(extracted, "DEB", "deb");
+  verifySystemPackage(extracted, "DEB");
 } finally {
   rmSync(extracted, { recursive: true, force: true });
 }
@@ -535,7 +507,7 @@ try {
     cwd: payload,
     stdio: ["ignore", "ignore", "inherit"],
   });
-  verifySystemPackage(payload, "RPM", "rpm");
+  verifySystemPackage(payload, "RPM");
 } finally {
   rmSync(rpmExtracted, { recursive: true, force: true });
 }
@@ -560,9 +532,6 @@ try {
     );
   }
   const appImageResources = path.join(squashRoot, "resources");
-  // No marker: the AppImage keeps the in-place restart-to-update path.
-  requirePackageType(appImageResources, "AppImage", null);
-  requireUpdaterTarget(appImageResources, "AppImage");
   // Depending on the pinned appimagetool runtime, SquashFS directories are
   // emitted as root:root 0755 or 0775. Require one mode consistently across
   // the reviewed resource tree. The app never executes through that path:

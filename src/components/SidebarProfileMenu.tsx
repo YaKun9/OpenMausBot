@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
   Archive,
-  ArrowDownToLine,
   ArrowLeftRight,
   Check,
   CreditCard,
@@ -13,14 +12,12 @@ import {
   Keyboard,
   Laptop,
   LifeBuoy,
-  Loader2,
   LogOut,
   Megaphone,
   MessageSquare,
   Sparkles,
   FolderTree,
   Hamburger,
-  RefreshCw,
   Rocket,
   Settings as SettingsIcon,
   Smartphone,
@@ -47,21 +44,19 @@ import { useAutomationsNeedYou } from "./SidebarFooterNav";
 import { useCloudFilesReady } from "@/lib/cloud-files";
 import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 import { api, useStore, type Action, type AppSettingsSection } from "@/state/store";
-import { serverCheckPhase, serverUpdateRow, type ServerUpdateCheck, type ServerUpdatePhase } from "@/lib/server-update";
 import type { CloudAccountBridge, CloudAccountState } from "../../electron/cloud-account.mjs";
-import { updaterMessage, useUpdaterState, type UpdaterState } from "@/lib/updater";
 import { productName } from "../lib/brand";
 import { cloudColor } from "@/lib/cloud-look";
 import { cn } from "@/lib/cn";
 import { meterPercent, resetLine } from "@/lib/usage-meter";
 import type { CloudPlanSnapshot } from "../../electron/cloud-account.mjs";
 import { activeLocale, t } from "@/lib/i18n";
-import { FEEDBACK_URL, HELP_CENTER_URL, RELEASES_URL, appVersion, openExternalLink } from "@/lib/app-links";
+import { FEEDBACK_URL, HELP_CENTER_URL, RELEASES_URL, openExternalLink } from "@/lib/app-links";
+import { useFeature } from "@/lib/use-feature";
 import { pageIsThisComputer } from "@/lib/companion-bridge";
 import { cloudPlanLabel } from "@/lib/cloud-plan";
 import { shortcutLabel } from "./ShortcutHint";
 import { useAnnouncements } from "./announcements/use-announcements";
-import { useOtherServerName } from "@/lib/other-server"; import { useFeature } from "@/lib/use-feature";
 import { profileForSession, readSessionState, type SessionState } from "@/lib/session";
 import {
   cloudPhoneDestination,
@@ -85,185 +80,6 @@ export function profileInitials(profile?: { name?: string; email?: string }): st
 
 export function profileLabel(profile?: { name?: string; email?: string }): string {
   return profile?.name?.trim() || profile?.email?.trim() || t("sidebar.profile.you");
-}
-
-export type UpdatePhase =
-  | UpdaterState["status"]
-  | "up-to-date"
-  // only a self-hosted server's check reports a release it cannot install itself
-  | "available"
-  // or that it already runs a newer version than this page
-  | "reload";
-
-export function updatePhase(state: UpdaterState | null, upToDate: boolean): UpdatePhase {
-  const status = state?.status ?? "idle";
-  if (status !== "idle") return status;
-  return upToDate ? "up-to-date" : "idle";
-}
-
-export function updateLabel(phase: UpdatePhase, state: UpdaterState | null): string {
-  switch (phase) {
-    case "downloading":
-      return state?.percent == null
-        ? t("sidebar.update.startingDownload")
-        : t("sidebar.update.downloading", { percent: Math.round(state.percent) });
-    case "preparing":
-      return t("sidebar.update.preparing");
-    case "downloaded":
-      return (
-        state?.installMode === "handoff"
-          ? t("sidebar.update.readyInstall", { app: productName(), version: state?.version ?? "" })
-          : t("sidebar.update.ready", { app: productName(), version: state?.version ?? "" })
-      ).replace("  ", " ");
-    case "installing":
-      return (
-        updaterMessage(state) ||
-        (state?.installMode === "handoff"
-          ? t("sidebar.update.openingTerminal")
-          : t("sidebar.update.installing"))
-      );
-    case "checking":
-      return t("sidebar.update.checking");
-    case "handed-off":
-      return t("sidebar.update.handedOff");
-    case "error":
-      return updaterMessage(state)?.trim() || t("sidebar.update.failed");
-    case "up-to-date":
-      return t("sidebar.update.upToDate");
-    default:
-      return t("sidebar.update.check");
-  }
-}
-
-export function updateBusy(phase: UpdatePhase, pending = false): boolean {
-  return pending || phase === "checking" || phase === "downloading" || phase === "preparing" || phase === "installing";
-}
-
-function UpdateIcon({ phase, pending, size = 18 }: { phase: UpdatePhase; pending: boolean; size?: number }) {
-  if (updateBusy(phase, pending)) return <Loader2 size={size} className="animate-spin" />;
-  if (phase === "up-to-date") return <Check size={size} />;
-  if (phase === "downloaded") return <ArrowDownToLine size={size} />;
-  return <RefreshCw size={size} />;
-}
-
-export function updateHasButton(phase: UpdatePhase): boolean {
-  return phase === "downloading" || phase === "preparing" || phase === "downloaded" || phase === "installing";
-}
-
-export function updateNoteworthy(phase: UpdatePhase, pending = false): boolean {
-  return pending || (phase !== "idle" && phase !== "up-to-date" && phase !== "checking");
-}
-
-interface UpdateEntry {
-  item: SidebarMenuItem;
-  phase: UpdatePhase;
-  pending: boolean;
-  label: string;
-  source?: "desktop" | "server";
-  installMode?: string;
-}
-
-/** The update a Simple account menu raises to its top row: one waiting to be installed, or one that failed. */
-export function simpleUpdateTop(entry: Pick<UpdateEntry, "phase" | "source" | "installMode"> | null): { label: string; action: string } | null {
-  const ready = () => t("sidebar.update.readyShort");
-  if (entry?.source === "desktop") {
-    if (entry.phase === "downloaded") return { label: ready(), action: t(entry.installMode === "handoff" ? "sidebar.update.installAction" : "sidebar.update.restartAction") };
-    if (entry.phase === "error") return { label: t("sidebar.update.failedShort"), action: t("sidebar.update.retryAction") };
-  }
-  if (entry?.source === "server") {
-    if (entry.phase === "available") return { label: ready(), action: t("sidebar.update.installAction") };
-    if (entry.phase === "reload") return { label: ready(), action: t("sidebar.update.restartAction") };
-  }
-  return null;
-}
-
-export function useUpdateItem(): UpdateEntry | null {
-  const state = useUpdaterState();
-  const updater = window.ogb?.updater;
-  const [pending, setPending] = useState(false);
-  const [checkedAt, setCheckedAt] = useState(0);
-  const status = state?.status ?? "idle";
-
-  useEffect(() => setPending(false), [status]);
-
-  const upToDate = Boolean(checkedAt) && (!state || state.status === "idle") && Date.now() - checkedAt < 3000;
-  useEffect(() => {
-    if (!upToDate) return;
-    const timer = setTimeout(() => setCheckedAt(0), 3000);
-    return () => clearTimeout(timer);
-  }, [upToDate]);
-
-  if (!updater || !state) return null;
-
-  const phase = updatePhase(state, upToDate);
-  const label = updateLabel(phase, state);
-  return {
-    phase,
-    pending,
-    label,
-    source: "desktop",
-    installMode: state.installMode,
-    item: {
-      key: "update",
-      label,
-      icon: <UpdateIcon phase={phase} pending={pending} />,
-      disabled: updateBusy(phase, pending) || state?.retryable === false,
-      keepOpen: true,
-      attention: phase === "downloaded" || phase === "error",
-      attentionTone: phase === "error" ? "danger" : "accent",
-      onSelect: () => {
-        if (phase === "downloaded") {
-          setPending(true);
-          return void updater.install();
-        }
-        setCheckedAt(Date.now());
-        void updater.check();
-      },
-    },
-  };
-}
-
-/** Without the packaged app's updater the server cannot replace itself, so the row says whether a newer release exists and how to install it. */
-export function useServerUpdateItem(enabled: boolean): UpdateEntry | null {
-  const [phase, setPhase] = useState<ServerUpdatePhase>("idle");
-  const [check, setCheck] = useState<ServerUpdateCheck | null>(null);
-  const otherServer = useOtherServerName(enabled);
-
-  useEffect(() => {
-    if (phase !== "up-to-date") return;
-    const timer = setTimeout(() => setPhase("idle"), 3000);
-    return () => clearTimeout(timer);
-  }, [phase]);
-
-  if (!enabled) return null;
-  const row = serverUpdateRow(phase, check, appVersion(), otherServer);
-  return {
-    phase,
-    pending: false,
-    label: row.label,
-    source: "server",
-    item: {
-      key: "update",
-      label: row.label,
-      subtitle: row.subtitle,
-      icon: <UpdateIcon phase={phase} pending={false} />,
-      disabled: phase === "checking",
-      keepOpen: true,
-      attention: phase === "available" || phase === "reload" || phase === "error",
-      attentionTone: phase === "error" ? "danger" : "accent",
-      onSelect: () => {
-        if (phase === "available" && check?.releaseUrl) return void openExternalLink(check.releaseUrl);
-        if (phase === "reload") return window.location.reload();
-        setPhase("checking");
-        void api<ServerUpdateCheck>("/api/updates/check?fresh=1", { timeoutMs: 20_000 })
-          .then((next) => {
-            setCheck(next);
-            setPhase(serverCheckPhase(next));
-          })
-          .catch(() => setPhase("error"));
-      },
-    },
-  };
 }
 
 export function useCloudPhoneDestination(enabled: boolean): { cloud: CloudPhoneDestination; bridge?: CloudAccountBridge } {
@@ -337,26 +153,23 @@ export function toolMenuItems({ activeView, automationsNeedYou, onAutomations, o
 
 /** The account button's name: the person, then whatever its dot is raised for, then the move to My Cloud while it goes.
  * A failing move and automations that need the person share one segment. */
-export function accountLabel(name: string, { automationsNeedYou, update, move = null, announcements = false }: {
-  automationsNeedYou: boolean; update: string | null; move?: AccountMoveKind | null; announcements?: boolean;
+export function accountLabel(name: string, { automationsNeedYou, move = null, announcements = false }: {
+  automationsNeedYou: boolean; move?: AccountMoveKind | null; announcements?: boolean;
 }): string {
   const needsYou = move === "failed"
     ? t(automationsNeedYou ? "sidebar.account.moveAndAutomationsNeedYou" : "sidebar.account.moveNeedsYou")
     : automationsNeedYou ? t("sidebar.account.automationsNeedYou") : "";
-  return [name, needsYou, move === "sending" ? t("sidebar.account.moving") : "", update ?? "", announcements ? t("announcements.new") : ""].filter(Boolean).join(" · ");
+  return [name, needsYou, move === "sending" ? t("sidebar.account.moving") : "", announcements ? t("announcements.new") : ""].filter(Boolean).join(" · ");
 }
 
-export type AccountDot = "danger" | "accent";
-const DOT_COLOR: Record<AccountDot, string> = { danger: "bg-danger", accent: "bg-accent" };
+export type AccountDot = "danger";
+const DOT_COLOR: Record<AccountDot, string> = { danger: "bg-danger" };
 
-/** The avatar's dot: red while automations, a failed update or the failing move to My Cloud need the person, or while
- * an announcement is new to them; the accent for an update; none for the move on its way or done (what it brought waits
- * in the menu). */
-export function accountDot({ automationsNeedYou, update, move, announcements = false }: {
-  automationsNeedYou: boolean; update: "failed" | "news" | null; move: AccountMoveKind | null; announcements?: boolean;
+export function accountDot({ automationsNeedYou, move, announcements = false }: {
+  automationsNeedYou: boolean; move: AccountMoveKind | null; announcements?: boolean;
 }): AccountDot | null {
-  if (automationsNeedYou || update === "failed" || move === "failed" || announcements) return "danger";
-  return update ? "accent" : null;
+  if (automationsNeedYou || move === "failed" || announcements) return "danger";
+  return null;
 }
 
 /** `besideRail`: the window's rail of places stands beside the page and switches places, so Switch to… isn't offered twice. */
@@ -438,11 +251,9 @@ export interface AccountHeader {
 }
 
 /** One menu for Simple, Advanced and phone width: your account, Devices and Settings, Simple's own places to go,
- * then Plan & billing and Help, with any other accounts and Sign out last. A ready update is raised to the top. */
+ * then Plan & billing and Help, with any other accounts and Sign out last. */
 export function profileMenuItems({
   phone,
-  update,
-  updateTop = null,
   move = [],
   header,
   plan = null,
@@ -460,8 +271,6 @@ export function profileMenuItems({
   signOutElsewhere = null,
 }: {
   phone: SidebarMenuItem | null;
-  update: SidebarMenuItem | null;
-  updateTop?: { label: string; action: string } | null;
   /** the move to My Cloud's own rows, first of all (AccountMove) */
   move?: SidebarMenuItem[];
   header: AccountHeader;
@@ -484,20 +293,12 @@ export function profileMenuItems({
   /** a Cloud's page in the desktop window: Sign out happens on This computer, and this row goes there */
   signOutElsewhere?: { place: string; open: () => void } | null;
 }): SidebarMenuItem[] {
-  const raised: SidebarMenuItem | null = update && updateTop ? {
-    ...update,
-    label: updateTop.label,
-    subtitle: undefined,
-    attention: false,
-    trailing: <span className="ui-button ui-button-sm ui-button-primary pointer-events-none flex h-6 shrink-0 items-center rounded-full px-2.5 text-[12px] font-medium">{updateTop.action}</span>,
-  } : null;
   const help: SidebarMenuItem[] = [
     { key: "help", label: t("sidebar.menu.help"), icon: <HelpCircle size={16} />, onSelect: onHelp },
     ...(onWhatsNew ? [{ key: "whats-new", label: t("sidebar.menu.whatsNew"), icon: <Sparkles size={16} />, onSelect: onWhatsNew }] : []),
     { key: "shortcuts", label: t("sidebar.menu.shortcuts"), icon: <Keyboard size={16} />, trailing: keyHint(shortcutLabel("shortcuts-cheat-sheet")), onSelect: onShortcuts },
     { key: "feedback", label: t("sidebar.menu.feedback"), icon: <MessageSquare size={16} />, onSelect: onFeedback },
-    ...(update && !raised ? [{ ...update, separatorBefore: true }] : []),
-    { key: "about", label: t("sidebar.menu.aboutApp", { app: productName() }), icon: <Info size={16} />, separatorBefore: !(update && !raised), onSelect: onAbout },
+    { key: "about", label: t("sidebar.menu.aboutApp", { app: productName() }), icon: <Info size={16} />, separatorBefore: true, onSelect: onAbout },
   ];
   const account: SidebarMenuItem = { key: "account", label: header.name, subtitle: header.line, icon: header.avatar, large: true, chevron: true, onSelect: header.onOpen };
   const settings: SidebarMenuItem = { key: "settings", label: t("sidebar.menu.settings"), icon: <SettingsIcon size={16} />, trailing: settingsKeyHint(), onSelect: onSettings };
@@ -513,8 +314,8 @@ export function profileMenuItems({
       : accounts.filter((item) => item.key === "accounts-sign-out"))];
   // Plan & billing follows Settings (Simple's own places sit between them); both modes end with Help, then Sign out.
   const groups = simple
-    ? [move, present(raised), [account], present(phone, settings), simple.tools, present(plan, switchPlace), present(news, support), out]
-    : [move, present(raised), [account], present(phone, settings, plan), present(switchPlace, news, support), out];
+    ? [move, [account], present(phone, settings), simple.tools, present(plan, switchPlace), present(news, support), out]
+    : [move, [account], present(phone, settings, plan), present(switchPlace, news, support), out];
   return groups.filter((group) => group.length > 0)
     .flatMap((group, at) => group.map((item, index) => (at > 0 && index === 0 ? { ...item, separatorBefore: true } : item)));
 }
@@ -549,16 +350,8 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   const phoneState = usePhonePlaceState(menuOpen);
   const place = useSettingsPlace();
   const summary = useAccountSummary();
-  const desktopUpdate = useUpdateItem();
-  const serverUpdate = useServerUpdateItem(!window.ogb?.updater);
   const here = pageIsThisComputer();
   const openComputer = window.ogb?.rail?.openComputer;
-  // A Cloud's page in the desktop window can't update the app: the row says where that happens, and goes there.
-  const elsewhereUpdate: UpdateEntry | null = !desktopUpdate && !here && Boolean(window.ogb) && state.config?.cloudHome === true && openComputer ? {
-    phase: "idle", pending: false, label: t("settings.updates.checkFrom", { place: t("rail.thisComputer") }),
-    item: { key: "update", label: t("settings.updates.checkFrom", { place: t("rail.thisComputer") }), wrap: true, icon: <RefreshCw size={16} />, trailing: <ArrowUpRight size={12} aria-hidden="true" className="text-ink-tertiary" />, onSelect: () => void openComputer("app").catch(() => {}) },
-  } : null;
-  const update = desktopUpdate ?? elsewhereUpdate ?? serverUpdate;
   const [aboutOpen, setAboutOpen] = useState(false);
   const [signingOut, setSigningOut] = useState<"desktop" | "browser" | null>(null);
   const [session, setSession] = useState<SessionState | null>(null);
@@ -589,8 +382,6 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
 
   const items = profileMenuItems({
     phone: remote ? null : phoneDevicesItem(phoneState, place.name, () => openSettings("phone")),
-    update: update?.item ?? null,
-    updateTop: simpleUpdateTop(update),
     move: move.items,
     header: {
       name,
@@ -634,14 +425,12 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
     signOutElsewhere: window.ogb?.accountSheet && !remote && !here && !window.ogb?.cloudAccount && summary.signedIn && openComputer
       ? { place: t("rail.thisComputer"), open: () => void openComputer("account").catch(() => {}) } : null,
   });
-  const noteworthy = update && updateNoteworthy(update.phase, update.pending) && !updateHasButton(update.phase);
   const needsYou = account?.automationsNeedYou === true;
   const initials = profileInitials(profile);
   const nameless = simple && initials === "?" ? <UserRound size={16} aria-hidden /> : undefined;
-  const label = accountLabel(name, { automationsNeedYou: needsYou, update: simple && noteworthy && update ? update.label : null, move: move.kind, announcements: news.unread });
-  const dot = accountDot({ automationsNeedYou: needsYou, update: noteworthy ? (update.phase === "error" ? "failed" : "news") : null, move: move.kind, announcements: news.unread });
-  // Advanced's full row has its own update badge: its avatar's dot is the move's and the announcements' alone.
-  const moveDot = accountDot({ automationsNeedYou: false, update: null, move: move.kind, announcements: news.unread });
+  const label = accountLabel(name, { automationsNeedYou: needsYou, move: move.kind, announcements: news.unread });
+  const dot = accountDot({ automationsNeedYou: needsYou, move: move.kind, announcements: news.unread });
+  const moveDot = accountDot({ automationsNeedYou: false, move: move.kind, announcements: news.unread });
 
   return (
     <>
@@ -692,18 +481,6 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
               <span className="truncate text-[14px] font-medium leading-5 text-ink">{name}</span>
               <AccountMoveStatus kind={move.kind} place={move.place} />
             </span>
-            {noteworthy && (
-              <span
-                title={update.label}
-                aria-label={update.label}
-                className={cn(
-                  "flex size-6 shrink-0 items-center justify-center rounded-full",
-                  update.phase === "error" ? "bg-danger/15 text-danger" : "bg-accent/15 text-accent",
-                )}
-              >
-                <UpdateIcon phase={update.phase} pending={update.pending} size={14} />
-              </span>
-            )}
           </span>
         )}
       />

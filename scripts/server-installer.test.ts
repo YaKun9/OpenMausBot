@@ -85,7 +85,6 @@ case "$*" in
     for last; do :; done
     case "$*" in
       *deploy/box/prepare-host.sh*) printf '#!/bin/sh\\necho "prepare-host profiles=$MAUSBOT_PROFILES_DIR" >> "$FAKE_LOG"\\nexit "\${FAKE_PREPARE:-0}"\\n' > "$last" ;;
-      *deploy/update-runner.sh*) printf '#!/bin/sh\\necho "update-runner $*" >> "$FAKE_LOG"\\nexit "\${FAKE_RUNNER:-0}"\\n' > "$last" ;;
       *) printf 'the repository file\\n' > "$last" ;;
     esac ;;
   *"get.docker.com -o "*) exit 22 ;;
@@ -322,7 +321,6 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
       'docker image inspect -f {{index .Config.Labels "org.opencontainers.image.version"}} ghcr.io/milind-soni/openmausbot:v0.1.151',
       "docker run --rm --network none --entrypoint id ghcr.io/milind-soni/openmausbot:v0.1.151 -u",
       "docker run --rm --network none --entrypoint id ghcr.io/milind-soni/openmausbot:v0.1.151 -g",
-      'docker image inspect -f {{index .Config.Labels "org.opencontainers.image.version"}} ghcr.io/milind-soni/openmausbot:v0.1.151',
       "docker compose up -d --remove-orphans",
       "docker compose exec -T omb node dist-server/bot-box/box-check.js --public=none",
     ]);
@@ -686,21 +684,11 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(unpublished.stdout).toContain("To update later, run this command again.");
   });
 
-  it("adds the Update server button with update-runner.sh, before the server starts, and says when it could not", () => {
+  it("installs the manual update script without a server-controlled host runner", () => {
     const first = run(["--domain", "maus.example.com"]);
-    expect(first.calls.some((call) => call.includes(`${SOURCE}/deploy/update-runner.sh -o `))).toBe(true);
-    const ids = `${process.getuid?.()}:${process.getgid?.()}`;
-    const button = first.calls.findIndex((call) => call === `update-runner --install --dir ${first.install} --user ${ids} --no-restart`);
-    expect(button).toBeGreaterThan(-1);
-    expect(button).toBeLessThan(first.calls.indexOf("docker compose up -d --remove-orphans"));
-    expect(first.stdout).toContain("  note  The app can update this server: Settings, Updates, Update server.");
-    const compose = readFileSync(join(first.install, "compose.yaml"), "utf8");
-    expect(compose).toContain("      - /var/lib/openmausbot-update/request:/run/omb-update/request\n      - /var/lib/openmausbot-update/status:/run/omb-update/status:ro\n");
-    const refused = run(["--domain", "maus.example.com"], { env: { FAKE_RUNNER: "1" } });
-    expect(refused.status).toBe(0);
-    expect(refused.stdout).toContain(`Update it with: sudo ${refused.install}/update.sh`);
-    const removed = run(["--uninstall"], {}, { dir: first.dir });
-    expect(removed.calls).toContain(`update-runner --remove --dir ${first.install}`);
+    expect(first.status).toBe(0);
+    expect(first.calls.some((call) => call.includes("update-runner.sh"))).toBe(false);
+    expect(readFileSync(join(first.install, "compose.yaml"), "utf8")).not.toContain("/run/omb-update");
   });
 
   // update.sh moves an install from before Caddy had its own container, writing these two files as the installer does.

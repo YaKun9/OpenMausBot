@@ -90,13 +90,11 @@ branch that does not exist counts as "no record yet"; any other failure to read
 it stops the run, so a network error never skips the move-back check or drops
 the history.
 
-Servers read
-`https://raw.githubusercontent.com/milind-soni/OpenMausBot/channels/stable.json`:
-the update check (`server/update-check.ts`) for the version, and
-`deploy/update.sh` for the image to pull. `latest` still follows `main` and is
+The manual deployment script reads
+`https://raw.githubusercontent.com/milind-soni/OpenMausBot/channels/stable.json` for the image to pull. `latest` still follows `main` and is
 never moved by this workflow. Running it again with the same version changes
 nothing, and repairs a run that stopped between the tag and the record.
-Until a first version is promoted, both fall back to the newest release. The
+Until a first version is promoted, the script uses the newest release. The
 `channels` branch is written only by this workflow; do not edit it by hand.
 The checks live in `scripts/stable-channel.mjs`.
 
@@ -128,7 +126,7 @@ to one side's steps belongs in the other too.
 
 ## Updater migration invariant
 
-`app-update.yml` is baked into every packaged desktop app. Builds through
+The upstream release job generates update feeds for previously installed upstream clients. Fork installers omit the update feed. Builds through
 0.1.46 point to `milind-soni/openmausbot-releases`; newer builds point to
 `milind-soni/OpenMausBot`. For that reason:
 

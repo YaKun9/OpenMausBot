@@ -3,12 +3,9 @@
 // A pasted licence and one the MausBot connector refreshes land in license.key and take effect without a restart: on a
 // server install the file is checked once a minute (size, change time, inode; never its folder, where the databases
 // write constantly) and read every hour. Reading never throws or hangs; which licence wins is decided in enterprise.ts.
-import { constants } from "node:fs";
+import { constants, existsSync } from "node:fs";
 import { open, rename, stat, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-
-import { SERVER_ROOT } from "./proxy-paths.ts";
-import { installKind } from "./update-check.ts";
 
 export const LICENSE_FILE = "license.key";
 export const LAST_GOOD_FILE = "license.last-good";
@@ -22,7 +19,7 @@ export const MAX_LICENSE_BYTES = 64 * 1024;
 
 /** Where licence files are used. `none`: a desktop, a Cloud home or a hosted workspace, which read OMB_LICENSE_KEY alone,
  * as before licence files existed. `server`: the Docker image or the rootless Podman service, as the installer sets a
- * server up (installKind, the same marker the Update server button goes by): the minute check runs even before any
+ * server up: the minute check runs even before any
  * licence exists, because a bought server's first licence arrives through the connector after it is installed. `files`:
  * any other server (a checkout, npm): the files are read, and the minute check runs only when there was a licence at
  * start. */
@@ -31,13 +28,12 @@ export function licensePlace(input: {
   desktopManaged: boolean;
   cloudHome: boolean;
   hostedWorkspace: boolean;
-  serverRoot?: string;
   exists?: (path: string) => boolean;
   env?: NodeJS.ProcessEnv;
 }): LicensePlace {
   if (input.desktopManaged || input.cloudHome || input.hostedWorkspace) return "none";
-  const kind = installKind({ desktopManaged: false, managed: false, serverRoot: input.serverRoot ?? SERVER_ROOT, exists: input.exists, env: input.env });
-  return kind === "docker" || kind === "podman" || kind === "podman-service" ? "server" : "files";
+  const exists = input.exists ?? existsSync;
+  return (input.env ?? process.env).OMB_PODMAN_SERVICE?.trim() || exists("/.dockerenv") || exists("/run/.containerenv") ? "server" : "files";
 }
 
 /** `last-good`: the copy this server keeps of the last licence it accepted. */

@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
-import type { WhatsNewAction, WhatsNewSlide, WhatsNewView } from "@/lib/whats-new";
+import type { WhatsNewView } from "@/lib/whats-new";
 
 const { WhatsNewPopup } = await import("./WhatsNewPopup");
 
@@ -14,8 +14,7 @@ const TEAM_ONLY: WhatsNewView = { ...BOTH, slides: ["team"], audience: "own", pl
 const PRO = "Meet the new MausBot Cloud", TEAM = "Shared bots for your whole team";
 
 let host: HTMLDivElement, root: Root, opener: HTMLButtonElement;
-let steps: Array<[WhatsNewAction, WhatsNewSlide]>;
-const props = { report: vi.fn((action: WhatsNewAction, slide: WhatsNewSlide) => void steps.push([action, slide])), onBuy: vi.fn(), onOpenApps: vi.fn(), onDone: vi.fn() };
+const props = { onTogetherSeen: vi.fn(), onBuy: vi.fn(), onOpenApps: vi.fn(), onDone: vi.fn() };
 const NEWS: WhatsNewView = { ...BOTH, slides: ["apps", "publish", "cloudNews", "teamNews"], audience: "other", plans: {}, apps: { place: "computer", install: true } };
 const APPS = "Your apps have a home", PUBLISH = "Publish your bots", CLOUD_NEWS = "What's new in MausBot Cloud", TEAM_NEWS = "What's new for your team";
 const show = async (view: WhatsNewView = BOTH) => { await act(async () => { root.render(createElement(WhatsNewPopup, { view, ...props })); }); };
@@ -34,7 +33,7 @@ const focused = () => (document.activeElement as HTMLElement).textContent || doc
 const flush = async () => { for (let i = 0; i < 5; i++) await act(async () => { await Promise.resolve(); }); };
 
 beforeEach(() => {
-  setLocale("en"); vi.clearAllMocks(); steps = [];
+  setLocale("en"); vi.clearAllMocks();
   opener = document.body.appendChild(document.createElement("button")); opener.textContent = "composer"; opener.focus();
   host = document.body.appendChild(document.createElement("div")); root = createRoot(host);
   (window as { ogb?: unknown }).ogb = { openExternal: vi.fn(async () => true) };
@@ -99,7 +98,7 @@ describe("the What's new popup", () => {
 
   it("Next, Back, the dots and the arrow keys move between the slides; each slide is counted seen once, and each move from where it was", async () => {
     await show();
-    expect(steps).toEqual([["seen", "pro"]]);
+
     await click("Next");
     expect(title()).toBe(TEAM); expect(document.activeElement!.textContent).toBe(TEAM);
     expect(live().getAttribute("aria-label")).toBe("Slide 2 of 2");
@@ -114,7 +113,7 @@ describe("the What's new popup", () => {
     await key("ArrowLeft"); expect(title(), "nothing before the first").toBe(PRO);
     await key("ArrowRight"); expect(title()).toBe(TEAM);
     await key("ArrowRight"); expect(title(), "nothing after the last").toBe(TEAM);
-    expect(steps).toEqual([["seen", "pro"], ["next", "pro"], ["seen", "team"], ["back", "team"], ["next", "pro"], ["back", "team"], ["next", "pro"]]);
+
     expect(props.onDone).not.toHaveBeenCalled();
   });
 
@@ -129,25 +128,25 @@ describe("the What's new popup", () => {
     expect(slide.querySelector("video")!.getAttribute("aria-label")).toBe("A team's group chat in MausBot: messages from people and bots, each with its replies.");
     expect([...slide.querySelectorAll("button")].map(item => item.textContent)).toEqual(["Start a Team"]);
     expect(button("Next")).toBeUndefined(); expect(button("Back")).toBeUndefined(); expect(button("Slide 1 of 1"), "one slide has no dots").toBeUndefined();
-    expect(steps).toEqual([["seen", "team"]]);
+
   });
 
-  it("Get Pro opens the buy flow; See the new Cloud and Start a Team open the Cloud website with the slide's tag; each ends it", async () => {
+  it("Get Pro opens the buy flow; See the new Cloud and Start a Team open the Cloud website; each ends it", async () => {
     await show();
     await click("Get Pro");
     expect(props.onBuy).toHaveBeenCalledExactlyOnceWith("pro"); expect(props.onDone).toHaveBeenCalledOnce();
-    expect(steps.at(-1)).toEqual(["get_pro", "pro"]);
+
     expect(window.ogb!.openExternal, "Get Pro stays in the app").not.toHaveBeenCalled();
 
     vi.clearAllMocks(); await show();
     await click("See the new Cloud"); await flush();
-    expect(window.ogb!.openExternal).toHaveBeenCalledWith("https://cloud.openmausbot.com/cloud?src=app_whats_new_pro");
-    expect(props.onDone).toHaveBeenCalledOnce(); expect(steps.at(-1)).toEqual(["see_cloud", "pro"]);
+    expect(window.ogb!.openExternal).toHaveBeenCalledWith("https://cloud.openmausbot.com/cloud");
+    expect(props.onDone).toHaveBeenCalledOnce();
 
     vi.clearAllMocks(); await show(); await click("Next");
     await click("Start a Team"); await flush();
-    expect(window.ogb!.openExternal).toHaveBeenCalledWith("https://cloud.openmausbot.com/pro/buy?plan=team&src=app_whats_new_team");
-    expect(props.onDone).toHaveBeenCalledOnce(); expect(steps.at(-1)).toEqual(["start_team", "team"]);
+    expect(window.ogb!.openExternal).toHaveBeenCalledWith("https://cloud.openmausbot.com/pro/buy?plan=team");
+    expect(props.onDone).toHaveBeenCalledOnce();
     expect(props.onBuy).not.toHaveBeenCalled();
   });
 
@@ -156,13 +155,13 @@ describe("the What's new popup", () => {
     await click("Start a Team"); await flush();
     expect(props.onBuy).toHaveBeenCalledExactlyOnceWith("team"); expect(props.onDone).toHaveBeenCalledOnce();
     expect(window.ogb!.openExternal).not.toHaveBeenCalled();
-    expect(steps.at(-1)).toEqual(["start_team", "team"]);
+
   });
 
   it("an app on the staging Admin opens the staging Cloud website", async () => {
     await show({ ...BOTH, staging: true }); await click("Next");
     await click("Start a Team"); await flush();
-    expect(window.ogb!.openExternal).toHaveBeenCalledWith("https://omb-cloud-staging.fly.dev/pro/buy?plan=team&src=app_whats_new_team");
+    expect(window.ogb!.openExternal).toHaveBeenCalledWith("https://omb-cloud-staging.fly.dev/pro/buy?plan=team");
   });
 
   it("a browser that won't open keeps it up and says so", async () => {
@@ -177,15 +176,15 @@ describe("the What's new popup", () => {
     await show();
     await click("Next");
     await click("Not now");
-    expect(steps.at(-1)).toEqual(["not_now", "team"]);
+
     for (const how of ["Close", "Escape", "outside", "inside"] as const) {
-      vi.clearAllMocks(); steps = []; await act(async () => root.render(null)); await show();
+      vi.clearAllMocks(); await act(async () => root.render(null)); await show();
       if (how === "Escape") expect((await key("Escape")).defaultPrevented).toBe(true);
       else if (how === "outside") await act(async () => { host.firstElementChild!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); });
       else if (how === "inside") await act(async () => { dialog().dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); });
       else await click(how);
       if (how === "inside") { expect(props.onDone, how).not.toHaveBeenCalled(); continue; }
-      expect(props.onDone, how).toHaveBeenCalledOnce(); expect(steps.at(-1), how).toEqual(["close", "pro"]);
+      expect(props.onDone, how).toHaveBeenCalledOnce();
     }
   });
 
@@ -208,7 +207,7 @@ describe("the What's new popup", () => {
     expect(clip.getAttribute("aria-label")).toBe("Published apps: the apps your bots built, each as a card; the pointer opens one.");
     expect(button("Not now"), "Apps has a button of its own, and Not now").toBeTruthy();
     await click("Open apps");
-    expect(props.onOpenApps).toHaveBeenCalledOnce(); expect(props.onDone).toHaveBeenCalledOnce(); expect(steps.at(-1)).toEqual(["open_apps", "apps"]);
+    expect(props.onOpenApps).toHaveBeenCalledOnce(); expect(props.onDone).toHaveBeenCalledOnce();
 
     await act(async () => root.render(null));
     document.documentElement.style.setProperty("--code-color-scheme", "light");
@@ -237,7 +236,7 @@ describe("the What's new popup", () => {
     expect(title()).toBe(TEAM_NEWS);
     expect(button("Not now")).toBeUndefined();
     await click("Got it");
-    expect(props.onDone).toHaveBeenCalledOnce(); expect(steps.at(-1)).toEqual(["got_it", "teamNews"]);
+    expect(props.onDone).toHaveBeenCalledOnce();
     expect(props.onOpenApps).not.toHaveBeenCalled();
   });
 
@@ -247,7 +246,7 @@ describe("the What's new popup", () => {
     expect([...live().querySelectorAll("button")].map(item => item.textContent)).toEqual(["Invite your team"]);
     await click("Invite your team"); await flush();
     expect(window.ogb!.openExternal).toHaveBeenCalledWith(url);
-    expect(props.onDone).toHaveBeenCalledOnce(); expect(steps.at(-1)).toEqual(["invite", "team"]);
+    expect(props.onDone).toHaveBeenCalledOnce();
     expect(props.onBuy).not.toHaveBeenCalled();
   });
 
@@ -255,6 +254,6 @@ describe("the What's new popup", () => {
     await show({ ...BOTH, slides: ["team"], audience: "other", plans: { team: { name: "Team", terms: "$40 a month for 2 people, $20 for each extra person." } }, team: { kind: "start", inApp: false } });
     expect(live().textContent).toContain("$40 a month for 2 people, $20 for each extra person.");
     await click("Start a Team"); await flush();
-    expect(window.ogb!.openExternal).toHaveBeenCalledWith("https://cloud.openmausbot.com/pro/buy?plan=team&src=app_whats_new_team");
+    expect(window.ogb!.openExternal).toHaveBeenCalledWith("https://cloud.openmausbot.com/pro/buy?plan=team");
   });
 });

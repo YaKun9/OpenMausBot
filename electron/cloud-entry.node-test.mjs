@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
-import { patchOrganizationUpdater } from "../scripts/patch-organization-updater.mjs";
 import { CLOUD_DEEP_LINK, createCloudEntry, isCloudDeepLink, takeCloudDeepLink } from "./cloud-entry.mjs";
 
 const main = readFileSync(new URL("./main.mjs", import.meta.url), "utf8").replace(/\r\n/g, "\n");
@@ -109,7 +108,7 @@ test("a failed open is contained and a later link still opens", async () => {
   assert.deepEqual(h.calls, ["open", "reveal", "open"]);
 });
 
-test("a consumed launch link is not replayed by the companion or updater relaunch", () => {
+test("a consumed launch link is not replayed by the companion relaunch", () => {
   const argv = ["/fixture/OpenMausBot", "--fixture", "openmausbot://cloud", "openmausbot://cloud?ignored"];
   takeCloudDeepLink(argv);
   const calls = [];
@@ -117,9 +116,7 @@ test("a consumed launch link is not replayed by the companion or updater relaunc
     desktopShutdownStarted: false, process: { argv }, setTimeout: callback => { callback(); return {}; },
     app: { relaunch: options => calls.push(options.args), quit: () => {} },
   });
-  const patched = patchOrganizationUpdater("      relaunch() {\n        this.app.relaunch();\n      }");
-  runInNewContext(`({ app, ${patched} }).relaunch();`, { process: { argv }, app: { relaunch: options => calls.push(options.args) } });
-  assert.deepEqual(calls, [["--fixture", "openmausbot://cloud?ignored"], ["--fixture", "openmausbot://cloud?ignored"]]);
+  assert.deepEqual(calls, [["--fixture", "openmausbot://cloud?ignored"]]);
 });
 
 test("launch and open-url keep local link handlers without registering a personal Cloud handler", () => {

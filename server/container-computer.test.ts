@@ -44,16 +44,25 @@ import { PIDS_LIMIT } from "./container-limits.ts";
 
 function runner(responses: Record<string, string | Error>) {
   const calls: string[] = [];
+  let launcher = "#!/bin/sh\nexec cua-driver serve --socket fixture\n";
   const run: CommandRunner = async (command, args) => {
     const key = [command, ...args].join(" ");
     calls.push(key);
+    if (args[0] === "cp" && args[1]!.endsWith(":/usr/local/bin/start-openmausbot-cua-driver.sh")) {
+      writeFileSync(args[2]!, launcher, { mode: 0o755 });
+      return { stdout: "" };
+    }
+    if (args[0] === "cp" && args[2]!.endsWith(":/usr/local/bin/start-openmausbot-cua-driver.sh")) {
+      launcher = readFileSync(args[1]!, "utf8");
+      return { stdout: "" };
+    }
     const response = responses[key];
     if (response instanceof Error || response === undefined) {
       throw response ?? new Error(`unexpected command: ${key}`);
     }
     return { stdout: response };
   };
-  return { calls, run };
+  return { calls, run, launcher: () => launcher };
 }
 
 it("recognizes only a durable VM workspace directory as prior provisioning evidence", () => {
@@ -76,7 +85,7 @@ it("recognizes only a durable VM workspace directory as prior provisioning evide
 
 const driverExec =
   `docker exec -u cua -e HOME=/home/cua -e DISPLAY=:1 -e CUA_DRIVER_INSTALL_CHANNEL=python_package ` +
-  `-e CUA_DRIVER_RS_TELEMETRY_ENABLED=0 ${CONTAINER} ${CUA_EXECUTABLE}`;
+  `-e CUA_DRIVER_RS_TELEMETRY_ENABLED=0 -e CUA_DRIVER_RS_UPDATE_CHECK=false ${CONTAINER} ${CUA_EXECUTABLE}`;
 const versionProbe = `${driverExec} --version`;
 const statusProbe = `${driverExec} status --socket ${CUA_SOCKET}`;
 const healthProbe = `${driverExec} call health_report {} --socket ${CUA_SOCKET}`;
@@ -438,7 +447,7 @@ describe("containerComputerStatus", () => {
     if (caps === "extra-bounding") detail.BoundingCaps.push("CAP_SYS_ADMIN");
     const targetDriverExec =
       `podman exec -u cua -e HOME=/home/cua -e DISPLAY=:1 -e CUA_DRIVER_INSTALL_CHANNEL=python_package ` +
-      `-e CUA_DRIVER_RS_TELEMETRY_ENABLED=0 ${target.containerName} ${CUA_EXECUTABLE}`;
+      `-e CUA_DRIVER_RS_TELEMETRY_ENABLED=0 -e CUA_DRIVER_RS_UPDATE_CHECK=false ${target.containerName} ${CUA_EXECUTABLE}`;
     const fake = runner({
       "where.exe podman": "C:\\Program Files\\RedHat\\Podman\\podman.exe\n",
       "where.exe docker": new Error("missing"),
@@ -649,7 +658,7 @@ describe("containerComputerStatus", () => {
     const target = perBotLocalVmTarget("bot-a");
     const targetDriverExec =
       `docker exec -u cua -e HOME=/home/cua -e DISPLAY=:1 -e CUA_DRIVER_INSTALL_CHANNEL=python_package ` +
-      `-e CUA_DRIVER_RS_TELEMETRY_ENABLED=0 ${target.containerName} ${CUA_EXECUTABLE}`;
+      `-e CUA_DRIVER_RS_TELEMETRY_ENABLED=0 -e CUA_DRIVER_RS_UPDATE_CHECK=false ${target.containerName} ${CUA_EXECUTABLE}`;
     const fake = runner({
       "/usr/bin/which docker": "docker\n",
       "/usr/bin/which podman": new Error("missing"),
@@ -1248,6 +1257,8 @@ describe("containerComputerAction", () => {
     const update = fake.calls.indexOf(`docker update --memory 8g --memory-swap 8g --cpus 4 ${CONTAINER}`);
     expect(update).toBeGreaterThan(-1);
     expect(update).toBeLessThan(fake.calls.indexOf(`docker start ${CONTAINER}`));
+    expect(fake.launcher()).toBe("#!/bin/sh\nexport CUA_DRIVER_RS_UPDATE_CHECK=false\nexec cua-driver serve --socket fixture\n");
+    expect(fake.calls.findIndex(call => call.endsWith(`${CONTAINER}:/usr/local/bin/start-openmausbot-cua-driver.sh`))).toBeLessThan(update);
     expect(fake.calls.some(call => call.includes(" rm ") || call.includes(" run "))).toBe(false);
   });
 });
@@ -1295,6 +1306,21 @@ describe("setupCommands", () => {
     expect(command).not.toContain(" -p 6080:6901");
     expect(command).not.toContain("5900");
     expect(command).toContain("VNC_PW=CHANGE_ME");
+  });
+
+  it("maps the Docker host gateway for new Linux desktops", () => {
+    const mapping = "--add-host host.docker.internal:host-gateway";
+    expect(setupCommands("docker", "linux").run).toContain(mapping);
+    const target = perBotLocalVmTarget("bot-a");
+    const args = containerRunArgs("docker", "secret", target, {
+      platform: "linux", resources: { memoryGb: 4, cpus: 2 }, hostUser: null,
+    });
+    expect(args.slice(0, args.indexOf(IMAGE)).join(" ")).toContain(mapping);
+    expect(args).toContain("127.0.0.1::6901");
+    expect(args).not.toContain("--network");
+    for (const [runtime, platform] of [["docker", "darwin"], ["docker", "win32"], ["podman", "linux"], ["container", "darwin"]] as const) {
+      expect(setupCommands(runtime, platform).run).not.toContain(mapping);
+    }
   });
 
   it("offers a start command for a stopped compatible desktop", () => {

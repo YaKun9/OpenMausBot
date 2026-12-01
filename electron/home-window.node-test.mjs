@@ -5,7 +5,7 @@ import vm from "node:vm";
 
 import { cloudPageSenderAllowed } from "./cloud-home.mjs";
 import environments from "./environments.cjs";
-import { HOME_SCREEN_PATH, homeOf, installHomeWindowIpc, LOOK_MS, OPEN_MS, placeOf, QUIET_MS, routeOf, SPLASH_TEXT, splashText, TEAM_RENEW_EARLY_MS, TEAM_RENEW_MS, TEAM_RENEW_RETRY_MS, UPDATING_MS } from "./home-window.mjs";
+import { HOME_SCREEN_PATH, homeOf, installHomeWindowIpc, LOOK_MS, OPEN_MS, placeOf, routeOf, SPLASH_TEXT, splashText, TEAM_RENEW_EARLY_MS, TEAM_RENEW_MS, TEAM_RENEW_RETRY_MS } from "./home-window.mjs";
 import { ACCOUNT, ACME, CLIENT, CLIENT_A, CLOUD, connected, done, LOCAL, TEAM, world } from "./fixtures/home-window-world.mjs";
 
 /** Everything already queued runs before this comes back: what the fake clock's callbacks left to flush. */
@@ -319,53 +319,6 @@ test("a slow wake never moves the window after a newer request; a long one hands
   assert.deepEqual(settled.local, [true]);
 });
 
-test("a newer My Cloud page reloads at a quiet moment; an asleep My Cloud is never asked", async () => {
-  const w = world();
-  await w.home.show();
-  w.home.navigated(`${CLOUD}/`);
-  await w.tick();
-  w.cloud.version = "0.1.131";
-  w.typed = w.clock;
-  await w.tick();
-  assert.equal(w.reloads, 0, "the person is typing");
-  w.clock += QUIET_MS;
-  await w.tick();
-  assert.equal(w.reloads, 1);
-  await w.tick();
-  assert.equal(w.reloads, 1, "once");
-  w.power = { state: "asleep", since: 2 };
-  const asked = w.fetched.length;
-  w.cloud.version = "0.1.132";
-  w.clock += QUIET_MS;
-  await w.tick();
-  assert.deepEqual([w.fetched.length, w.reloads], [asked, 1]);
-});
-
-test("My Cloud's page that the window reloaded for its newer version learns it once, as it loads, to say Updating My Cloud…", async () => {
-  const w = world();
-  await w.home.show();
-  const listeners = new Map();
-  installHomeWindowIpc({ ipcMain: { handle() {}, on: (channel, listener) => listeners.set(channel, listener) }, homeWindow: w.home, cloudPage: () => null });
-  const asks = (event = { sender: w.contents, senderFrame: w.contents.mainFrame }) => { listeners.get("home:updating")(event); return event.returnValue; };
-  w.url = `${CLOUD}/`;
-  w.home.navigated(w.url);
-  await w.tick();
-  assert.equal(asks(), false, "a page that loads for any other reason");
-  w.cloud.version = "0.1.131";
-  w.clock += QUIET_MS;
-  await w.tick();
-  assert.equal(w.reloads, 1);
-  assert.equal(asks({ sender: {}, senderFrame: w.contents.mainFrame }), false, "another window is never told");
-  assert.equal(asks(), true, "the reloaded page");
-  assert.equal(asks(), false, "once");
-  w.cloud.version = "0.1.132";
-  w.clock += QUIET_MS;
-  await w.tick();
-  assert.equal(w.reloads, 2);
-  w.clock += UPDATING_MS;
-  assert.equal(asks(), false, "a page that loads long after is not that version");
-});
-
 test("My Cloud ending brings the window back to this computer's page", async () => {
   const w = world();
   await w.home.show();
@@ -463,8 +416,6 @@ test("My Cloud's own page, once it is home, gets this app's chat links, diagnost
   const home = preload(CLOUD, { home: true });
   for (const key of keys) assert.ok(home.bridge[key], key);
   assert.ok(home.synced.includes("home:page"));
-  assert.equal(home.bridge.home.updating, false);
-  assert.ok(home.synced.includes("home:updating"), "My Cloud's page asks once whether it was reloaded for its newer version");
   for (const key of ["cloudAccount", "companion", "environments", "credential", "setCredential", "saveFile", "revealInFolder", "pickFolder"]) assert.equal(home.bridge[key], undefined, key);
   assert.equal(home.bridge.home.repair, undefined);
   assert.equal(home.bridge.home.signIn, undefined);
@@ -482,7 +433,7 @@ test("My Cloud's own page, once it is home, gets this app's chat links, diagnost
   for (const key of keys) assert.ok(local.bridge[key], key);
   assert.equal(local.synced.includes("home:page"), false, "this computer's page never needs to ask");
   assert.equal(local.synced.includes("home:updating"), false);
-  assert.equal(local.bridge.home.updating, false);
+  assert.equal(local.bridge.home.updating, undefined);
   await local.bridge.home.retry(); await local.bridge.home.state();
   assert.deepEqual(local.invoked.map(([channel]) => channel), ["home:retry", "home:state"]);
   // Try again's press is said as such; the screen's own looks never are.
@@ -655,9 +606,7 @@ test("on the team's page, a session that ends is renewed through the team pairin
   w.url = `${TEAM}/`;
   w.home.navigated(w.url);
   await w.tick();
-  w.team.version = "0.1.131"; w.typed = w.clock - QUIET_MS - 1;
   await w.tick();
-  assert.equal(w.reloads, 1, "the team's page reloads for its own new version");
   w.state = { status: "signed-out" };
   await w.home.refresh();
   assert.equal(w.home.homePage({ sender: w.contents, senderFrame: frame }), false, "signed out, the team's page is no longer this app's");
@@ -786,7 +735,7 @@ test("choosing another Cloud of the person's own opens it through the Admin's pa
   assert.deepEqual(w.home.view(), { screen: "opening", name: "Client A" });
 });
 
-test("another Cloud of the person's own that the Admin says is asleep is never asked for its version; once the Admin says it is awake, it is", async () => {
+test("the app never polls the shown Cloud for a newer version, asleep or awake", async () => {
   const w = world({ state: { ...connected(), clouds: [CLIENT_A] } });
   await w.home.show({ place: { cloud: "c-a" } });
   w.url = `${CLIENT}/`;
@@ -794,7 +743,7 @@ test("another Cloud of the person's own that the Admin says is asleep is never a
   await w.tick();
   const versions = () => w.fetched.filter(([route]) => route === "client:/.well-known/openmausbot/environment");
   const read = versions().length;
-  assert.ok(read > 0, "the shown Cloud's version is read while it is awake");
+  assert.equal(read, 0, "no version polling while the shown Cloud is awake");
   // The Clouds list says it sleeps (`power`, contract v1): any request reaching it would wake it.
   w.state = { ...w.state, clouds: [{ ...CLIENT_A, power: { state: "asleep", since: 5, sleeps: true } }] };
   await w.tick();
@@ -803,8 +752,7 @@ test("another Cloud of the person's own that the Admin says is asleep is never a
   assert.deepEqual([w.home.asleepAt(CLIENT), w.home.asleepAt(CLOUD)], [true, false], "and the quiet updater asks the same: only that Cloud sleeps");
   w.state = { ...w.state, clouds: [{ ...CLIENT_A, power: { state: "awake", since: 6, sleeps: true } }] };
   await w.tick();
-  assert.equal(versions().length, read + 1, "awake again, it is asked");
-  assert.deepEqual(versions().at(-1), ["client:/.well-known/openmausbot/environment", "1"], "as a background read");
+  assert.equal(versions().length, read, "waking does not start a version check");
 });
 
 test("another Cloud the Admin says is no longer theirs is dropped at once and My Cloud opens, with no line; one being set up shows its setup with its name", async () => {

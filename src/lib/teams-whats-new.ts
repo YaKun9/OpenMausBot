@@ -1,13 +1,11 @@
 import type { CloudAccountState } from "../../electron/cloud-account.mjs";
-import { track } from "@/lib/analytics";
 import { teamPeoplePage } from "@/lib/app-links";
-import { TEAMS_NOTICE } from "@/lib/notices";
 import { startTeamUrl, whatsNewAudience } from "@/lib/whats-new";
 import type { WelcomeViewer } from "@/lib/onboarding";
 
-/** The Team plan's checkout on the Cloud website, tagged for this popup on the Cloud's funnel. */
+/** The Team plan's checkout on the Cloud website. */
 export const TEAMS_SOURCE = "app_whats_new_teams";
-export const startTeamsUrl = (staging = false) => startTeamUrl(staging).replace(/src=[^&]*/, `src=${TEAMS_SOURCE}`);
+export const startTeamsUrl = (staging = false) => startTeamUrl(staging);
 
 /** What the Teams popup offers this person: on a Team Cloud, its Owner and Admins invite people from the team's People
  * page and its members are only told, as is a desktop whose Cloud sign-in is already in a team; everyone else starts a
@@ -34,16 +32,4 @@ export function teamsAction({ team, viewer, account, canAddCloud }: {
   const audience = account === null ? null : whatsNewAudience(account);
   if (audience === "team") return { kind: "got-it" };
   return { kind: "start", inApp: canAddCloud && audience === "own", url: startTeamsUrl(account?.staging === true) };
-}
-
-export type TeamsStep = "seen" | "invite" | "start_team" | "see_team_plans" | "got_it" | "not_now" | "close";
-type TeamsAudience = "team_admin" | "team_member" | "no_team";
-
-export function teamsAudience(action: TeamsAction): TeamsAudience {
-  return action.kind === "invite" ? "team_admin" : action.kind === "got-it" ? "team_member" : "no_team";
-}
-
-/** The `whats_new` event, as the earlier popup counts its steps, under this popup's campaign. */
-export function reportTeams(action: TeamsStep, shown: TeamsAction) {
-  track("whats_new", { action, slide: "teams", audience: teamsAudience(shown), campaign: TEAMS_NOTICE });
 }

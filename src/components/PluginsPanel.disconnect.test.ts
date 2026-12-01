@@ -32,7 +32,6 @@ vi.mock("@/lib/connector-oauth", () => ({
   reserveConnectionPage: () => ({ open: async () => true, cancel: () => {} }),
   reusableConnectionUrl: () => null,
 }));
-vi.mock("@/lib/product-events", () => ({ connectorConnect: vi.fn() }));
 vi.mock("./McpServersPanel", () => ({ McpServersPanel: () => null }));
 vi.mock("./github/GithubAppCard", () => ({ GITHUB_CARD_SEARCH: "github git", GITHUB_CARD_CATEGORIES: ["Developer tools"], GithubAppCard: () => null }));
 vi.mock("@/lib/github-sign-in", () => ({ useGithubConnected: () => null, useGithubShown: () => true }));

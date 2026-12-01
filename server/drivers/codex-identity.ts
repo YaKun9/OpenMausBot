@@ -1,5 +1,6 @@
 // Codex resolves its own effective account (keyring included): reading auth.json directly can label an
 // API-key or keyring login with an old file's email. Only the protocol's display email leaves here.
+import { codexLaunch } from "./codex-process.ts";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { userHome } from "../env-path.ts";
@@ -25,7 +26,7 @@ export async function codexAccountEmail(
   return new Promise((resolveEmail) => {
     let child: ReturnType<typeof spawnCli>;
     try {
-      child = spawnCli(cli, ["app-server"], { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
+      child = spawnCli(...codexLaunch(cli, ["app-server"]), { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
     } catch {
       resolveEmail(null);
       return;

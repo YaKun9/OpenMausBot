@@ -6,7 +6,6 @@ import { api, type InstanceInfo } from "@/state/store";
 import { serverErrorText } from "@/lib/server-error";
 import type { ServerErrorBody } from "../../shared/server-text";
 
-/** `reason`: why it failed as a word from a fixed list, for usage analytics. */
 export type EngineLiveCheck = { state: "checking" } | { state: "working" } | ({ state: "failed"; reason?: string } & ServerErrorBody);
 type Answer = { ok: true } | ({ ok: false; reason?: string } & ServerErrorBody) | { ok: null };
 

@@ -1,9 +1,9 @@
 import { createRoot } from "react-dom/client";
 import App from "../../src/App";
-import { setAnalyticsEnabled, setEmailGateDone } from "../../src/lib/analytics";
+import { setEmailGateDone } from "../../src/lib/email-gate";
 import { ADVANCED_MODE_KEY, setAdvancedMode } from "../../src/lib/interface-mode";
 import { languageChoice, setLanguageChoice } from "../../src/lib/language-preference";
-import { BOAT_OFFER_NOTICE, GROK_MOVE_NOTICE, TEAMS_NOTICE, WHATS_NEW_NOTICE } from "../../src/lib/notices";
+import { GROK_MOVE_NOTICE, MODELGO_CARD_NOTICE, TEAMS_NOTICE, WHATS_NEW_NOTICE } from "../../src/lib/notices";
 import { markSimpleModePromptSeen } from "../../src/lib/simple-mode-prompt";
 import { applySkinChoice, readSkinChoice } from "../../src/lib/skins";
 import "../../src/styles.css";
@@ -14,7 +14,6 @@ import "../../src/styles.css";
 if (new URLSearchParams(location.search).has("ombVoiceProbe")) {
   (window as typeof window & { __ombVoiceProbe?: unknown[] }).__ombVoiceProbe = [];
 }
-setAnalyticsEnabled(false);
 // Tests use English accessibility names from the first render, including after a reload.
 if (languageChoice() === null) setLanguageChoice("en");
 // Every launch is a new browser, so it opens in Simple mode as a new install does, unless a test chose a mode first.
@@ -29,6 +28,7 @@ if (!new URLSearchParams(location.search).has("grokMovePopup")) localStorage.set
 if (!new URLSearchParams(location.search).has("teamsPopup")) localStorage.setItem(TEAMS_NOTICE, "1");
 // And for the once-per-person What's new (the new Cloud, Team and the sponsor's slides), with ?whatsNew=1.
 if (!new URLSearchParams(location.search).has("whatsNew")) localStorage.setItem(WHATS_NEW_NOTICE, "1");
-if (!new URLSearchParams(location.search).has("boatOffer")) localStorage.setItem(BOAT_OFFER_NOTICE, "1");
+// And for the once-per-person ModelGo sponsor card, with ?modelgoCard=1: it sits over the sidebar's foot, where tests click.
+if (!new URLSearchParams(location.search).has("modelgoCard")) localStorage.setItem(MODELGO_CARD_NOTICE, "1");
 applySkinChoice(readSkinChoice());
 createRoot(document.getElementById("root")!).render(<App />);

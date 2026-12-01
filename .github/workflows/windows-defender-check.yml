@@ -1,5 +1,5 @@
 # How Windows Security treats the real installer, on a fresh GitHub Windows machine. It builds the NSIS installer the
-# way the release's Windows job does, turns Defender's protection on the way a home PC has it (GitHub's image turns most
+# way the fork's Windows release job does, turns Defender's protection on the way a home PC has it (GitHub's image turns most
 # of it off and excludes every drive), saves the installer like a browser download (Zone.Identifier, ZoneId=3),
 # installs it silently, opens the app for two minutes and presses Start screen control. The summary and the
 # defender-check artifact say what Defender found, whether cua-driver-background.exe runs and what the app's log says

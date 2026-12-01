@@ -2,9 +2,9 @@
 // with the one thing to do when it needs the person; My Cloud and teams are the Admin's. This app never stops a server:
 // Remove only forgets it here and signs this app out.
 import { useEffect, useState } from "react";
-import { Check, Copy, Laptop, Plus, X } from "lucide-react";
+import { Check, Copy, Laptop, Plus } from "lucide-react";
 import { serverTransport } from "../../electron/server-address.mjs";
-import type { ServerInstall, ServerStatus } from "../../electron/server-status.mjs";
+import type { ServerStatus } from "../../electron/server-status.mjs";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { byHand } from "@/lib/saved-servers";
 import { t } from "@/lib/i18n";
@@ -21,25 +21,6 @@ export type OwnServerSharing = { id: string; enabled: boolean; connected: boolea
 
 const TRANSPORT = { https: "servers.transport.https", tailscale: "servers.transport.tailscale", "private-http": "servers.transport.privateHttp", loopback: "servers.transport.loopback" } as const;
 const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-
-/** The update command that fits how the server was installed, pinned to this app's version. */
-export function updateCommand(install: ServerInstall | null, version: string): string {
-  if (install === "docker") return "git pull && ./update.sh";
-  // The rootless Podman service's own update.sh, in the folder its installer uses unless told another.
-  if (install === "podman-service") return "~/.local/share/openmausbot/update.sh";
-  if (install === "global") return `npm install -g openmausbot@${version}`;
-  if (install === "source") return "git pull && pnpm install";
-  return `npx openmausbot@${version} serve`;
-}
-
-function UpdateNote({ name, status, appVersion, onHide }: { name: string; status: ServerStatus; appVersion: string; onHide: () => void }) {
-  const { state, copy } = useCopyFeedback(updateCommand(status.install, appVersion));
-  return <div data-server-behind className="mt-2 flex items-center gap-2 rounded-lg bg-inset px-3 py-2 text-[12px] text-ink">
-    <span className="min-w-0 flex-1">{t("servers.behind", { name, server: status.version ?? "", app: appVersion })}</span>
-    <button type="button" onClick={copy} className="shrink-0 font-medium text-accent-text hover:underline">{t(state === "copied" ? "servers.copied" : "servers.behind.copy")}</button>
-    <button type="button" onClick={onHide} aria-label={t("servers.behind.hide")} className="shrink-0 text-ink-secondary hover:text-ink"><X size={13} /></button>
-  </div>;
-}
 
 function CopyAddress({ origin, name }: { origin: string; name: string }) {
   const { state, copy } = useCopyFeedback(origin);
@@ -64,13 +45,12 @@ function StatusLine({ status, onTryNow, onPairAgain, onEdit }: { status: ServerS
   </div>;
 }
 
-export function ServerList({ saved, busy, sharingOffered, ownServers = [], appVersion, onSwitch, onForget, onComputerAccess }: {
-  saved: Saved; busy: boolean; sharingOffered: boolean; ownServers?: OwnServerSharing[]; appVersion: string | null;
+export function ServerList({ saved, busy, sharingOffered, ownServers = [], onSwitch, onForget, onComputerAccess }: {
+  saved: Saved; busy: boolean; sharingOffered: boolean; ownServers?: OwnServerSharing[];
   onSwitch: (id: string) => void; onForget: (id: string) => void; onComputerAccess: (id: string) => void;
 }) {
   const bridge = window.ogb?.environments;
   const [statuses, setStatuses] = useState<ServerStatus[]>([]);
-  const [hidden, setHidden] = useState<string[]>([]);
   const [sheet, setSheet] = useState<Sheet>(null);
   useEffect(() => {
     if (!bridge?.status) return;
@@ -93,7 +73,6 @@ export function ServerList({ saved, busy, sharingOffered, ownServers = [], appVe
           : !byHand(entry) ? (entry.home ? t("servers.managed") : new URL(entry.origin!).host)
           : `${new URL(entry.origin!).host} · ${t(TRANSPORT[serverTransport(entry.origin!)])}`;
         const share = ownServers.find((own) => own.id === entry.id);
-        const showUpdate = status?.behind === true && appVersion !== null && !hidden.includes(`${entry.id}:${status.version}`);
         return <div key={entry.id} data-server-row={entry.id} className="flex flex-col px-4 py-3">
           <div className="flex min-h-10 items-center gap-3">
             {/* A place shows the same mark as on the rail, in the nav and on Devices: its 24 px badge. */}
@@ -115,7 +94,6 @@ export function ServerList({ saved, busy, sharingOffered, ownServers = [], appVe
           </div>
           {/* "Let its bots use this computer": the same switch as its card, the add form and its Screen panel. */}
           {byHand(entry) && <LendComputerSwitch id={entry.id} className="ms-11 mt-2" onChoose={() => onComputerAccess(entry.id)} />}
-          {showUpdate && <div className="pl-11"><UpdateNote name={entry.name} status={status!} appVersion={appVersion!} onHide={() => setHidden((list) => [...list, `${entry.id}:${status!.version}`])} /></div>}
         </div>;
       })}
       <SettingsLinkRow title={t("connect.otherTitle")} leading={<span className="flex size-8 items-center justify-center rounded-full bg-ink/[0.05] text-ink-secondary"><Plus size={18} aria-hidden="true" /></span>}

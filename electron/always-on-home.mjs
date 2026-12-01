@@ -1,6 +1,5 @@
 // "Use this computer as an always-on home" (Settings → Devices): one switch for a spare computer, such as a Mac
-// mini, that runs the person's bots all day. It turns on what the app already has (Open at login, the updater's quiet
-// install, the server supervisor's recovery) and adds one thing of its own: the computer stays awake while it is on
+// mini, that runs the person's bots all day. It turns on what the app already has (Open at login and the server supervisor's recovery) and adds one thing of its own: the computer stays awake while it is on
 // power. Turning it off undoes only what turning it on changed: a login item the person had set up stays.
 import fs from "node:fs";
 import path from "node:path";
@@ -9,7 +8,6 @@ export const ALWAYS_ON_FILE = "always-on-home.json";
 /** Electron's powerSaveBlocker type that keeps the system from idle sleep and lets the display turn off. */
 export const ALWAYS_ON_BLOCKER = "prevent-app-suspension";
 export const ALWAYS_ON_LOOK_MS = 60_000;
-const UPDATES = new Set(["by-itself", "restart", "package", "none"]);
 
 /** The saved switch: `{ v: 1, on, addedLogin, declined? }`; anything else reads as off. `addedLogin`: turning it on
  * added the login item; `declined`: what Windows had saved about the person turning Open at login off before that. */
@@ -21,11 +19,11 @@ export function parseAlwaysOn(value) {
 
 /**
  * `loginItem`: open-at-login.mjs's item. `blocker`: Electron's powerSaveBlocker. `isOnBattery()`: powerMonitor's word.
- * `updates()`: how an update arrives with nobody at the computer (updater.mjs `unattendedUpdates`). `platform`:
+ * `platform`:
  * process.platform. `lending()`: lending has anything lent now, the same test lending's own login item follows, so turning
  * the switch off hands the item it added to lending instead of removing it.
  */
-export function createAlwaysOnHome({ file, loginItem, blocker, isOnBattery, updates = () => "none", lending = () => false, platform = process.platform, log = () => {}, lookMs = ALWAYS_ON_LOOK_MS }) {
+export function createAlwaysOnHome({ file, loginItem, blocker, isOnBattery, lending = () => false, platform = process.platform, log = () => {}, lookMs = ALWAYS_ON_LOOK_MS }) {
   let saved = read();
   let blockerId = null;
   let timer = null;
@@ -65,14 +63,12 @@ export function createAlwaysOnHome({ file, loginItem, blocker, isOnBattery, upda
   }
 
   function state() {
-    const kind = updates();
     return {
       available: loginItem.available() === true,
       on: saved.on,
       platform,
       openAtLogin: loginOn(),
       awake: !saved.on ? "off" : battery() ? "battery" : "holding",
-      updates: UPDATES.has(kind) ? kind : "none",
     };
   }
 

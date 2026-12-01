@@ -24,7 +24,7 @@ export const STORAGE_CATEGORIES = {
   browser_cache: "rebuildable",
   // tools/chrome: browser/chrome/install.ts; tools/agent-browser: browser-engine.ts; ~/.cache/ms-playwright: Playwright.
   browser_engines: "rebuildable",
-  // tools/npm and its siblings: engine-install.ts and engine-npm-update.ts install them again on first use.
+  // tools/npm and its siblings: the engine installer can replace them.
   engine_clis: "rebuildable",
   // npm, pnpm, pip, uv, cargo and bun fetch packages again; node_modules is rebuilt by its project's install.
   packages: "rebuildable",
@@ -178,7 +178,7 @@ function dataPlacement(segments: readonly string[], directory: boolean): Placeme
   if (first === "agent-browser-profiles") return segments.length < 2 ? at("browser_profiles", false) : profilePlacement(segments.slice(2));
   if (first === "tools") {
     if (second === undefined) return at("engine_clis", false);
-    // engine-npm-update.ts and engine-standalone.ts stage an update beside the copy it replaces.
+    // The engine installer stages a standalone runtime beside the copy it replaces.
     if (second.startsWith(".npm-staging-") || second.startsWith(".npm-aside-") || second.startsWith(".staging-")) return at("temp");
     // engine-install.ts npmServerHome: npm's own config files beside its download cache.
     if (second === "npm-home") return third === undefined ? at("engine_clis", false) : at(third === "cache" ? "packages" : "settings");

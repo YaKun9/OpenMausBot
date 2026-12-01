@@ -33,11 +33,6 @@ export const RETRY_MS = Object.freeze([2_000, 4_000, 8_000, 15_000, 30_000]);
 export const FRESH_MS = 15 * 60_000;
 export const NAME_WAIT_MS = 10 * 60_000;
 export const NAME_RETRY_MS = Object.freeze([5_000, 10_000, 20_000, 40_000, 60_000]);
-/** A new version of My Cloud's page waits for this long without typing before the window reloads it. */
-export const QUIET_MS = 30_000;
-export const VERSION_EVERY_MS = 60_000;
-/** A home page that loads this soon after the window reloaded it for a newer version is that version. */
-export const UPDATING_MS = 30_000;
 /** While the startup screen is up, a wake that takes longer hands over to this computer's screen, which says the same. */
 export const SPLASH_HANDOFF_MS = 6_000;
 /** A team's Cloud ends each session within an hour of its pairing (T2), so the window signs in again before that, without
@@ -62,7 +57,6 @@ const MOVING = new Set(["freeze", "final", "check"]);
 const DEFAULT_TIMERS = {
   set: (work, ms) => { const timer = setTimeout(work, ms); timer.unref?.(); return timer; },
   clear: (timer) => clearTimeout(timer),
-  every: (work, ms) => { const timer = setInterval(work, ms); timer.unref?.(); return timer; },
 };
 
 const originOf = (url) => { try { return new URL(url).origin; } catch { return null; } };
@@ -216,13 +210,10 @@ export function routeOf(url, origin) {
  *   left?(name: string): void,
  *   drop?(place: { kind: "team" | "own", id: string, name: string }): void,
  *   splash?(): { status(text: string): void } | null,
- *   lastInput?(): number,
  *   publish?(view: unknown): void,
  *   rehomed?(home: { kind: string, origin?: string }): void,
- *   versionEveryMs?: number,
- *   quietMs?: number,
  *   now?(): number,
- *   timers?: { set(work: () => void, ms: number): unknown, clear(timer: unknown): void, every(work: () => void, ms: number): unknown },
+ *   timers?: { set(work: () => void, ms: number): unknown, clear(timer: unknown): void },
  *   hosts?(): { clearHostResolverCache(): Promise<void>, resolveHost(host: string, options?: { cacheUsage?: "allowed" | "staleAllowed" | "disallowed" }): Promise<{ endpoints: unknown[] }> } | null,
  *   readyStore?: { read(): unknown, write(value: unknown): void },
  *   ownMove?(): { phase: string, name: string } | null,
@@ -245,9 +236,9 @@ export function createHomeWindow(deps) {
   const { journal, frozen, account, restored = async () => {}, window, ensureWindow, localOrigin, cookieFetch, power, go, showLocal, clean = null,
     reopen = async () => false,
     remembered = () => null, remember = () => {}, left = () => {}, drop = (place) => { if (place.kind === "team") left(place.name); remember(null); },
-    splash = () => null, lastInput = () => 0, publish = () => {}, rehomed = () => {}, versionEveryMs = VERSION_EVERY_MS, quietMs = QUIET_MS,
+    splash = () => null, publish = () => {}, rehomed = () => {},
     now = Date.now, timers = DEFAULT_TIMERS, hosts = () => null, readyStore = null, ownMove = () => null, log = () => {}, t = nativeText.englishText.t } = deps;
-  let home = { kind: "computer" }, screen = null, status = null, opens = 0, retry = null, tries = 0, loaded = null, newer = false, repairing = null;
+  let home = { kind: "computer" }, screen = null, status = null, opens = 0, retry = null, tries = 0, repairing = null;
   let recovering = null;
   /** The next sign-in code's wait, and since when My Cloud's page failed to connect from here (home-pairing.mjs). */
   const waits = createPairWait({ now });
@@ -261,7 +252,7 @@ export function createHomeWindow(deps) {
    * (cloud-operation.mjs `operationEndsAt`), and starts over once the place answers. */
   const outages = createOperationOutages(now);
   /** The place the window was last sent to (My Cloud, or a team's Cloud), and the one being opened now. */
-  let shown = null, opening = null, renewal = null, updatingAt = null;
+  let shown = null, opening = null, renewal = null;
   /** The window shows a place or this computer's screen, which this computer's page replaces once home is here again. */
   let away = false;
   const state = () => account()?.state() ?? null;
@@ -680,27 +671,6 @@ export function createHomeWindow(deps) {
     return repairing;
   }
 
-  async function version(origin) {
-    try {
-      const response = await cookieFetch(`${origin}/.well-known/openmausbot/environment`, { cache: "no-store", redirect: "error",
-        signal: AbortSignal.timeout(LOOK_MS), headers: { accept: "application/json", ...BACKGROUND_HEADERS } });
-      const body = response.ok ? await response.json() : null;
-      return typeof body?.version === "string" ? body.version : null;
-    } catch { return null; }
-  }
-  /** A newer page reloads at a quiet moment; a Cloud asleep is never asked (that would start it). */
-  async function watchVersion() {
-    const origin = placeOrigin();
-    if (!origin || !shows(origin) || asleepAt(origin)) return;
-    const current = await version(origin);
-    if (!current) return;
-    if (!loaded) { loaded = current; return; }
-    if (current !== loaded) newer = true;
-    if (!newer || now() - lastInput() < quietMs || !shows(origin)) return;
-    newer = false; loaded = current; updatingAt = now();
-    window()?.webContents.reload();
-  }
-  const watcher = timers.every(() => { void watchVersion(); }, versionEveryMs);
   function homePage(event) {
     const origin = placeOrigin(), win = window();
     if (!origin || !win || win.isDestroyed() || event?.sender !== win.webContents || !event.senderFrame || event.senderFrame !== win.webContents.mainFrame) return false;
@@ -819,8 +789,7 @@ export function createHomeWindow(deps) {
       try { const page = new URL(win.webContents.getURL()); if (page.origin === origin && page.pathname === "/pair") return; } catch {}
       void repair();
     },
-    /** The main frame went somewhere: the place's own sign-in page means its session ended; any other page of it is
-     * the version the window now shows. */
+    /** The main frame went somewhere: the place's own sign-in page means its session ended. */
     navigated(url) {
       // A page of the place, or of My Cloud asked for before it is home, loaded: the waits for its next code start again.
       const page = /^https?:/.test(url) ? originOf(url) : null;
@@ -837,8 +806,6 @@ export function createHomeWindow(deps) {
       if (!origin || originOf(url) !== origin) return;
       const at = new URL(url);
       if (at.pathname === "/pair" && !/[#&]code=/.test(at.hash)) { void repair(); return; }
-      newer = false; loaded = null;
-      void version(origin).then((current) => { if (current && placeOrigin() === origin) loaded = current; });
     },
     /** The main frame could not load the place, or My Cloud before it is home (Chromium's net error `code`): this
      * computer's screen says so and the window tries again by itself. False for any other server. */
@@ -875,12 +842,6 @@ export function createHomeWindow(deps) {
       const operation = cloudOperationAt(state(), origin), name = otherPlace(shown) && shown.origin === origin ? shown.name : null;
       return operation ? { ...operation, ...(name ? { name } : {}) } : null;
     },
-    updating(event) {
-      if (!homePage(event)) return false;
-      const reloaded = updatingAt !== null && now() - updatingAt < UPDATING_MS;
-      updatingAt = null;
-      return reloaded;
-    },
     /** `event` came from this computer's screen in this window. */
     screenPage(event) {
       const win = window();
@@ -893,7 +854,7 @@ export function createHomeWindow(deps) {
     stopOpening,
     /** The person chose the place on screen again before the one they'd asked for opened: it stays as it is. */
     stay() { stopOpening(); profileShown = null; },
-    close() { opens++; clearRetry(); clearRenewal(); timers.clear(watcher); },
+    close() { opens++; clearRetry(); clearRenewal(); },
   };
 }
 
@@ -909,5 +870,4 @@ export function installHomeWindowIpc({ ipcMain, homeWindow }) {
   ipcMain.handle("home:remove", from("home:remove", screenPage, () => homeWindow.remove()));
   ipcMain.handle("home:operation", from("home:operation", (event) => homeWindow.homePage(event), () => homeWindow.operation()));
   ipcMain.on("home:page", (event) => { try { event.returnValue = homeWindow.homePage(event); } catch { event.returnValue = false; } });
-  ipcMain.on("home:updating", (event) => { try { event.returnValue = homeWindow.updating(event); } catch { event.returnValue = false; } });
 }

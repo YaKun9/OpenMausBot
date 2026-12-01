@@ -10,8 +10,7 @@ import { dirname, isAbsolute, join } from "node:path";
 
 import { npmEnginesPrefix } from "./engine-roots.ts";
 import { registerPathDir, unregisterPathDir } from "./env-path.ts";
-import { LATEST, type EngineVersionPin } from "./engine-versions.ts";
-import { isNewerVersion } from "./update-check.ts";
+import { isNewerVersion } from "./engine-version.ts";
 
 export const IMAGE_ENGINES_ENV = "OMB_IMAGE_ENGINES";
 
@@ -88,16 +87,4 @@ export function orderImageEngines(baseDir: string, options: ImageEngineOptions =
   unregisterPathDir(bin);
   if (first) registerPathDir(bin);
   return first;
-}
-
-/** The image's version of `pkg` when the image's copy is the one that runs (`imageBinFirst`); null with the switch off,
- * when the image has none, or when the data folder's bin goes first and its copy runs instead. */
-export function runningImageVersion(pkg: string, baseDir: string, options: ImageEngineOptions = {}): string | null {
-  if (!imageEnginesOn(options) || !imageBinFirst(sharedCopies(baseDir, options))) return null;
-  return versionIn(modulesIn(imagePrefix(options)), pkg);
-}
-
-/** The image's copy is older than this release's driver needs (its minimum), or than an exact target it pins. */
-export function imageCopyTooOld(pin: Pick<EngineVersionPin, "target" | "minimum">, image: string): boolean {
-  return isNewerVersion(pin.minimum, image) || (pin.target !== LATEST && isNewerVersion(pin.target, image));
 }

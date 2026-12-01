@@ -2,6 +2,7 @@
 import { stripVTControlCharacters } from "node:util";
 import type { SignInOutcome } from "../../shared/sign-in-outcome.ts";
 import { deviceSignInPrompt } from "../../shared/device-sign-in.ts";
+import { codexLaunch } from "./codex-process.ts";
 import { DeviceAuthController, type DeviceAuthOptions, type DeviceSignIn } from "./device-auth.ts";
 import { codexReportsLogin } from "./codex-login.ts";
 
@@ -32,6 +33,7 @@ function loginFailureReason(output: string): SignInOutcome {
 
 export const CODEX_DEVICE_SIGN_IN: DeviceSignIn = {
   provider: "codex",
+  launch: codexLaunch,
   product: "Codex",
   account: "ChatGPT",
   homeEnv: "CODEX_HOME",

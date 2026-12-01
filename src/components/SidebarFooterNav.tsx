@@ -12,7 +12,6 @@ import { useSidebarToolsLayout, type SidebarDensity } from "@/lib/sidebar-prefer
 import { useStore } from "@/state/store";
 
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
-import { UpdateIndicator } from "./UpdateIndicator";
 
 
 function NavRow({
@@ -101,7 +100,6 @@ export function SidebarBottomButtons() {
   return (
     <div data-sidebar-bottom-buttons="" className="flex shrink-0 items-center gap-0.5">
       <SidebarAppsButton />
-      <UpdateIndicator />
     </div>
   );
 }
@@ -208,6 +206,7 @@ export function SidebarFooterNav({
   );
 
   if (iconsOnly) {
+    if (collapsed) return null;
     return <nav data-tour="tools" aria-label={t("sidebar.tools")} className="flex flex-col items-center gap-1">{rows}</nav>;
   }
   return (

@@ -26,7 +26,6 @@ vi.mock("@/state/store", async (original) => {
     },
   };
 });
-vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("@/lib/live-call-media", () => ({ dismissLiveNotice: vi.fn() }));
 
 const { KeysPage } = await import("./KeysPage");
@@ -485,13 +484,16 @@ describe("the Ollama row", () => {
   });
 });
 
-describe("the Boat credential", () => {
-  it("keeps the key row without the credit offer for new, saved, and included keys", () => {
+describe("the Boat card", () => {
+  it("is the key row alone, with no offer under it, whatever the key's state", () => {
     page();
+    flushSync(() => section("computers").querySelector<HTMLButtonElement>("button[aria-expanded]")!.click());
     for (const box of [{ configured: false }, { configured: true, last4: "c3d4" }, { configured: false, included: true }]) {
       setConfig({ ...fx.config, box });
-      expect(row("box")).not.toBeNull();
-      expect(row("box")!.querySelector("[data-boat-offer]")).toBeNull();
+      const card = row("box")!;
+      expect(card.querySelector("[data-boat-offer]"), JSON.stringify(box)).toBeNull();
+      expect(card.textContent).not.toMatch(/\$50|credit|claim/i);
+      expect([...card.querySelectorAll("button")].map((button) => button.textContent)).not.toContain("Get Boat");
     }
   });
 });

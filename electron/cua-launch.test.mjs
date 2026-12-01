@@ -110,7 +110,7 @@ describe.skipIf(process.platform !== "darwin" || Number(os.release().split(".")[
     try {
       await expect(cua.startCua()).resolves.toMatchObject({ mode: "standalone", mcpArgs: ["mcp"] });
       expect(ticks).toBeGreaterThan(2);
-      expect(fixture.calls[0]).toMatchObject({ command: "/usr/bin/open", args: ["-a", "CuaDriver"], options: { timeout: 8_000, killSignal: "SIGKILL" } });
+      expect(fixture.calls[0]).toMatchObject({ command: "/usr/bin/open", args: ["-a", "CuaDriver", "--env", "CUA_DRIVER_RS_TELEMETRY_ENABLED=0", "--env", "CUA_DRIVER_RS_UPDATE_CHECK=false"], options: { timeout: 8_000, killSignal: "SIGKILL" } });
     } finally { clearInterval(timer); }
   });
 

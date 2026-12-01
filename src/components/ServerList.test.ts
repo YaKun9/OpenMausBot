@@ -5,8 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ServerStatus } from "../../electron/server-status.mjs";
 import { setLocale } from "@/lib/i18n";
 
-vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
-const { ServerList, updateCommand } = await import("./ServerList");
+const { ServerList } = await import("./ServerList");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement, root: Root | null = null;
@@ -24,7 +23,7 @@ const saved = {
     { id: "open", name: "old box", origin: "http://203.0.113.9:8799", kind: "remote" as const },
   ],
 };
-const props = { saved, busy: false, sharingOffered: false, appVersion: "0.1.147", onSwitch: vi.fn(), onForget: vi.fn(), onComputerAccess: vi.fn() };
+const props = { saved, busy: false, sharingOffered: false, onSwitch: vi.fn(), onForget: vi.fn(), onComputerAccess: vi.fn() };
 const row = (id: string) => host.querySelector(`[data-server-row="${id}"]`)!;
 const buttonIn = (element: Element, label: string) => [...element.querySelectorAll("button")].find((button) => button.textContent === label || button.getAttribute("aria-label") === label);
 const click = async (element: Element | null | undefined) => { expect(element).toBeTruthy(); await act(async () => { (element as HTMLElement).click(); await Promise.resolve(); }); };
@@ -33,10 +32,10 @@ beforeEach(() => {
   setLocale("en");
   vi.clearAllMocks();
   statuses = [
-    { id: "vps", state: "connected", since: 0, version: "0.1.140", behind: true, install: "docker" },
-    { id: "mini", state: "cantReach", since: new Date(2026, 10, 7, 9, 12).getTime(), version: null, behind: false, install: null },
-    { id: "mac", state: "signedOut", since: 0, version: "0.1.147", behind: false, install: "npx" },
-    { id: "open", state: "insecure", since: 0, version: null, behind: false, install: null },
+    { id: "vps", state: "connected", since: 0, version: "0.1.140", install: "docker" },
+    { id: "mini", state: "cantReach", since: new Date(2026, 10, 7, 9, 12).getTime(), version: null, install: null },
+    { id: "mac", state: "signedOut", since: 0, version: "0.1.147", install: "npx" },
+    { id: "open", state: "insecure", since: 0, version: null, install: null },
   ];
   Object.assign(window, { ogb: { environments, workspaces } });
   host = document.createElement("div"); document.body.append(host);
@@ -64,19 +63,9 @@ it("each saved server says how it is reached and how it is doing, with one thing
   expect(environments.retry).toHaveBeenCalledWith("mini");
 });
 
-it("the update note shows only for a server behind this app, with the command that fits its install, and hides", async () => {
+it("shows saved servers without prompting to update them", async () => {
   await mount();
-  const notes = [...host.querySelectorAll("[data-server-behind]")];
-  expect(notes).toHaveLength(1);
-  expect(notes[0]!.textContent).toContain("hetzner-1 runs MausBot 0.1.140. This app is 0.1.147.");
-  expect(notes[0]!.textContent).toContain("Copy update command");
-  await click(buttonIn(notes[0]!, "Hide this note"));
   expect(host.querySelector("[data-server-behind]")).toBeNull();
-  expect(updateCommand("docker", "0.1.147")).toBe("git pull && ./update.sh");
-  expect(updateCommand("npx", "0.1.147")).toBe("npx openmausbot@0.1.147 serve");
-  expect(updateCommand(null, "0.1.147")).toBe("npx openmausbot@0.1.147 serve");
-  expect(updateCommand("global", "0.1.147")).toBe("npm install -g openmausbot@0.1.147");
-  expect(updateCommand("podman-service", "0.1.147")).toBe("~/.local/share/openmausbot/update.sh");
 });
 
 it("Pair again opens the Connect sheet with the address locked and the code field ready; Remove only asks main", async () => {
@@ -97,7 +86,7 @@ it("Pair again opens the Connect sheet with the address locked and the code fiel
 
 it("main's word that a status changed is read at once", async () => {
   await mount();
-  statuses = [{ id: "mini", state: "reconnecting", since: 0, version: null, behind: false, install: null }];
+  statuses = [{ id: "mini", state: "reconnecting", since: 0, version: null, install: null }];
   await act(async () => { tell!(); await Promise.resolve(); });
   expect(row("mini").querySelector("[data-server-state]")?.textContent).toBe("Reconnecting…");
   expect(row("mac").querySelector("[data-server-state]")).toBeNull();

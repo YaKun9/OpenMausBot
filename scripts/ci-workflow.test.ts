@@ -166,8 +166,8 @@ describe("CI concurrency", () => {
     expect(sparse.sort()).toEqual(["scripts/release-ci.mjs", ...imports].sort());
   });
 
-  it("builds the Windows Defender check's installer exactly as the release's Windows job does", () => {
-    const release = parse(readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8"));
+  it("builds the Windows Defender check's installer exactly as the fork's Windows release job does", () => {
+    const release = parse(readFileSync(new URL("../.github/workflows/fork-installers.yml", import.meta.url), "utf8"));
     const check = parse(readFileSync(new URL("../.github/workflows/windows-defender-check.yml", import.meta.url), "utf8"));
     type Step = { uses?: string; with?: unknown; run?: string; shell?: string };
     const toolchainToInstaller = (steps: Step[]) => steps.slice(1, steps.findIndex((step) => step.run === "pnpm package:win") + 1)

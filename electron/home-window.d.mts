@@ -30,8 +30,6 @@ export interface HomeBridge {
   retry(pressed?: boolean): Promise<HomeView>;
   /** This computer's screen only, once the person said yes there: the Cloud it shows leaves their list (absent: an older app). */
   remove?(): Promise<import("./cloud-account.mjs").CloudRemoveOutcome>;
-  /** My Cloud's own page only: the window reloaded it just now for its newer version. */
-  updating?: boolean;
   /** The place's own page only (absent elsewhere, and in an app before it): what the Admin says has it down now, with a team's or
    * other Cloud's `name`, or null. */
   operation?(): Promise<(import("./cloud-operation.mjs").CloudOperation & { name?: string }) | null>;
@@ -56,10 +54,7 @@ export declare const HOME_SCREEN_PATH: string;
 export declare const LOOK_MS: number;
 export declare const OPEN_MS: number;
 export declare const RETRY_MS: readonly number[];
-export declare const QUIET_MS: number;
-export declare const VERSION_EVERY_MS: number;
 export declare const SPLASH_HANDOFF_MS: number;
-export declare const UPDATING_MS: number;
 export declare const SPLASH_TEXT: Readonly<{ opening: string; waking: string }>;
 export declare const TEAM_RENEW_MS: number;
 export declare const TEAM_RENEW_EARLY_MS: number;
@@ -111,8 +106,6 @@ export interface HomeWindow {
   failed(url: string, code?: number): boolean;
   homePage(event: unknown): boolean;
   operation(): Promise<(import("./cloud-operation.mjs").CloudOperation & { name?: string }) | null>;
-  /** Asked once by the home page as it loads: the window reloaded it just now for its newer version. */
-  updating(event: unknown): boolean;
   screenPage(event: unknown): boolean;
   /** Signs the team on screen in again now, without moving the page. */
   renew(): Promise<void>;
@@ -140,12 +133,9 @@ export function createHomeWindow(deps: {
   left?(name: string): void;
   drop?(place: { kind: "team" | "own"; id: string; name: string }): void;
   splash?(): { status(text: string): void } | null;
-  lastInput?(): number;
   publish?(view: HomeView): void;
   /** Home as worked out changed: this computer, My Cloud (`origin`), or the sign-in screen. */
   rehomed?(home: Home): void;
-  versionEveryMs?: number;
-  quietMs?: number;
   now?(): number;
   timers?: Timers;
   hosts?(): { clearHostResolverCache(): Promise<void>; resolveHost(host: string, options?: { cacheUsage?: "allowed" | "staleAllowed" | "disallowed" }): Promise<{ endpoints: unknown[] }> } | null;

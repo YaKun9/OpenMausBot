@@ -11,19 +11,6 @@ export function reconnectDelay(attempt, random = Math.random, { baseMs, capMs } 
   return Math.round(ceiling / 2 + (random() * ceiling) / 2);
 }
 
-const release = (version) => {
-  const parts = /^(\d+)\.(\d+)\.(\d+)/.exec(String(version ?? ""));
-  return parts ? parts.slice(1).map(Number) : null;
-};
-
-/** Whether `server` is an older release than `app`; an unknown version is never called behind. */
-export function versionBehind(server, app) {
-  const [ours, theirs] = [release(app), release(server)];
-  if (!ours || !theirs) return false;
-  for (let index = 0; index < 3; index++) if (theirs[index] !== ours[index]) return theirs[index] < ours[index];
-  return false;
-}
-
 /**
  * One look at a saved server: `{ kind: "ok", version, install }`; `{ kind: "transient" }` for the network, a timeout or
  * a server restarting; `{ kind: "blocked", reason }` for a session it no longer takes (signedOut) or an address on the
@@ -53,7 +40,7 @@ export async function checkServer(origin, fetchImpl, timeoutMs = RECONNECT.timeo
  * change, the app coming to the front) looks at once at every server with a passing problem; `retry(id)` (Try now,
  * after Pair again) looks at that one whatever its state. `entries()`: the saved servers, `{ id, origin }`.
  */
-export function createServerStatus({ entries, check, appVersion, onChange = () => {}, random = Math.random, now = Date.now, setTimeout: later = setTimeout, clearTimeout: cancel = clearTimeout }) {
+export function createServerStatus({ entries, check, onChange = () => {}, random = Math.random, now = Date.now, setTimeout: later = setTimeout, clearTimeout: cancel = clearTimeout }) {
   const rows = new Map();
   let stopped = false;
   let lastRefocus = -Infinity;
@@ -120,7 +107,7 @@ export function createServerStatus({ entries, check, appVersion, onChange = () =
       return entries().filter((entry) => entry.origin).map(({ id, origin }) => ({ id, origin }));
     },
     list() {
-      return [...rows.values()].map((row) => ({ id: row.id, state: row.state, since: row.since, version: row.version, behind: versionBehind(row.version, appVersion), install: row.install }));
+      return [...rows.values()].map((row) => ({ id: row.id, state: row.state, since: row.since, version: row.version, install: row.install }));
     },
     stop() {
       stopped = true;

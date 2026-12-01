@@ -21,7 +21,6 @@ vi.mock("@/state/store", async (importOriginal) => ({
 }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced, setAdvancedMode: fixture.setAdvancedMode }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.admin }));
-vi.mock("@/lib/analytics", () => ({ analyticsEnabled: () => false, setAnalyticsEnabled: vi.fn(), track: vi.fn() }));
 vi.mock("../DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({ capabilities: { host: { platform: "darwin" } } }), windowFramed: () => false }));
 vi.mock("../SettingsPrimitives", async (importOriginal) => {
   const original = await importOriginal<typeof import("../SettingsPrimitives")>();
@@ -65,7 +64,6 @@ describe("the Settings window", () => {
   it("titles Overview with the place's name and its status line, never For …", () => {
     const html = render("overview");
     expect(html).toMatch(/<h2[^>]*>This computer<\/h2>/);
-    expect(html).toContain("Updates with the app");
     expect(html).not.toMatch(/data-settings-scope[^>]*>[^<]*For /);
   });
 
@@ -98,7 +96,7 @@ describe("the Settings window", () => {
     fixture.advanced = false;
     const app = render("app");
     expect(app).toContain('data-settings-block="typing"');
-    expect(app).toContain("Updates, language, notifications and help.");
+    expect(app).toContain("notifications and help.");
     fixture.advanced = true;
     expect(render("app")).not.toContain('data-settings-block="typing"');
   });
@@ -258,7 +256,6 @@ describe("the Settings window", () => {
 describe("the outer menu", () => {
   const items = (simple: boolean) => profileMenuItems({
     phone: { key: "phone-devices", label: "Phone & devices", onSelect: () => {} },
-    update: null,
     header: { name: "Ada Lovelace", line: "Not signed in", avatar: null, onOpen: () => {} },
     plan: { key: "plan", label: "Plan & billing", onSelect: () => {} },
     ...(simple ? { simple: { tools: [{ key: "automations", label: "Automations", onSelect: () => {} }] } } : {}),
@@ -272,7 +269,7 @@ describe("the outer menu", () => {
 
   it("keeps Plan & billing in Settings' group in Advanced, with no divider between them", () => {
     const rows = profileMenuItems({
-      phone: { key: "phone-devices", label: "Phone & devices", onSelect: () => {} }, update: null,
+      phone: { key: "phone-devices", label: "Phone & devices", onSelect: () => {} },
       header: { name: "Ada Lovelace", line: "Not signed in", avatar: null, onOpen: () => {} },
       plan: { key: "plan", label: "Plan & billing", onSelect: () => {} },
       onSettings: () => {}, onShortcuts: () => {}, onAbout: () => {}, onHelp: () => {}, onFeedback: () => {},
@@ -316,6 +313,31 @@ describe("Settings → Features", () => {
     fixture.config = { features: { skillBurger: true, threadTabs: false, suggestedReplies: false } };
     render("features");
     expect(featureSwitches()).toEqual({ skillBurger: true, threadTabs: false, suggestedReplies: false });
+  });
+
+  it("shows the Skills library switch in Advanced only, off until turned on, and saves it on", async () => {
+    const { api } = await import("@/state/store");
+    fixture.config = { features: { skillBurger: true, threadTabs: false, skillsLibrary: false } };
+    expect(render("features")).not.toContain("Skills library");
+    fixture.advanced = true;
+    const html = render("features");
+    expect(html).toContain("Skills library");
+    expect(html).toContain("browse, import and assign skills");
+    expect(featureSwitches()).toEqual({ skillBurger: true, threadTabs: false, skillsLibrary: false });
+    fixture.switches.find((props) => (props as { "data-feature-switch"?: string })["data-feature-switch"] === "skillsLibrary")!.onClick!({} as never);
+    expect(api).toHaveBeenCalledWith("/api/config", { method: "PATCH", body: JSON.stringify({ features: { skillsLibrary: true } }) });
+    fixture.config = { features: { skillBurger: true, threadTabs: false, skillsLibrary: true }, rooms: { turnTimeoutMinutes: 5 } };
+    render("features");
+    expect(featureSwitches()).toEqual({ skillBurger: true, threadTabs: false, skillsLibrary: true });
+    expect(render("bots"), "the switch reveals the Skills section it gates").toContain('data-settings-block="skills"');
+    fixture.config = { features: { skillBurger: true, threadTabs: false, skillsLibrary: false }, rooms: { turnTimeoutMinutes: 5 } };
+    expect(render("bots")).not.toContain('data-settings-block="skills"');
+  });
+
+  it("keeps promotional messages out of the feature switches", () => {
+    fixture.config = { features: { skillBurger: true } };
+    expect(render("features")).not.toContain("Promotional messages");
+    expect(featureSwitches()).toEqual({ skillBurger: true });
   });
 
   it("shows no Board switch on a Team Cloud, even from an older server that still reports one", () => {

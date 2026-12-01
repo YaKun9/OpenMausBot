@@ -60,7 +60,6 @@ function computer(options: { pinned?: boolean; cli?: boolean; cliSignIn?: boolea
   return { baseDir, pinnedDir, started };
 }
 
-const latestRelease = async () => ({ version: "1.5.15", url: "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.15-1/x", sha512: "0".repeat(128), executable: { name: "antigravity" }, format: "tar.gz" as const });
 
 /** Every address asked, each answered 404. */
 function recordingFetch() {
@@ -82,26 +81,21 @@ describe.skipIf(!pinned || WINDOWS)("by default, a computer that has the pinned 
     }
   });
 
-  it("keeps running it for an account that names no runtime, even beside a CLI release and a CLI sign-in, and the updater offers no move", async () => {
+  it("keeps running it for an account that names no runtime, even beside a CLI release and a CLI sign-in", async () => {
     const runtime = await import("./antigravity-runtime.ts");
     const { baseDir, pinnedDir, started } = computer({ cli: true, cliSignIn: true });
     for (const cli of ["agy", undefined, "agy_acp_server"]) {
       await expect(runtime.resolveAntigravityRuntime(cli, { PATH: "" }, baseDir), String(cli)).resolves.toMatchObject({ version: pinned!.version, source: "managed" });
     }
-    const latest = vi.fn(latestRelease);
-    expect(await runtime.antigravityCliUpdate({ baseDir, now: Date.now() + 1e9, latest, configuredClis: ["agy"] })).toBeNull();
-    expect(latest).not.toHaveBeenCalled();
     expect(await runtime.antigravityOlderRuntime(baseDir)).toBeNull();
     expect(existsSync(pinnedDir)).toBe(true);
     expect(existsSync(started)).toBe(false);
   });
 
-  it("runs the CLI for an account set to it, and updates the CLI for it", async () => {
+  it("runs the CLI for an account set to it", async () => {
     const runtime = await import("./antigravity-runtime.ts");
     const { baseDir, pinnedDir } = computer({ cli: true });
     await expect(runtime.resolveAntigravityRuntime("antigravity", { PATH: "" }, baseDir)).resolves.toMatchObject({ version: "1.5.15", harnessPath: null });
-    const newer = async () => ({ ...(await latestRelease()), version: "1.5.16" });
-    expect(await runtime.antigravityCliUpdate({ baseDir, now: Date.now() + 2e9, latest: newer, configuredClis: ["antigravity"] })).toBe("1.5.15");
     expect(existsSync(pinnedDir)).toBe(true);
   });
 
@@ -141,8 +135,6 @@ describe.skipIf(!pinned || WINDOWS)("a new install", () => {
       await expect(runtime.resolveAntigravityRuntime(cli, { PATH: "" }, baseDir), String(cli)).resolves.toMatchObject({ version: "1.5.15", harnessPath: null });
     }
     await expect(runtime.resolveAntigravityRuntime("agy_acp_server", { PATH: "" }, baseDir)).resolves.toMatchObject({ version: pinned!.version, source: "managed" });
-    const newer = async () => ({ ...(await latestRelease()), version: "1.5.16" });
-    expect(await runtime.antigravityCliUpdate({ baseDir, now: Date.now() + 3e9, latest: newer, configuredClis: ["agy_acp_server"] })).toBe("1.5.15");
   });
 
   it("takes the CLI from Google's channel for an account that names no runtime, and the pinned runtime for one set to it", async () => {
@@ -164,11 +156,10 @@ describe.skipIf(!pinned || WINDOWS)("with OMB_ANTIGRAVITY_NATIVE_CLI=1", () => {
     return import("./antigravity-runtime.ts");
   }
 
-  it("keeps running the pinned runtime until the CLI is installed, and the updater offers the move from its version", async () => {
+  it("keeps running the pinned runtime until the CLI is installed", async () => {
     const runtime = await optedIn();
     const { baseDir } = computer();
     await expect(runtime.resolveAntigravityRuntime("agy", { PATH: "" }, baseDir)).resolves.toMatchObject({ version: pinned!.version });
-    expect(await runtime.antigravityCliUpdate({ baseDir, now: Date.now() + 1e9, latest: latestRelease })).toBe(pinned!.version);
   });
 
   it("runs the CLI once it is installed for an account that names no runtime, keeps an account set to the pinned runtime on it, and removes nothing", async () => {

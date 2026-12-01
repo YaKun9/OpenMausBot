@@ -16,19 +16,11 @@ import { SettingRow, SettingsFoldRow, SettingsGroup, SettingsRows, Switch } from
 
 type Line = { key: LocaleKey; good: boolean };
 
-const UPDATE_LINE = {
-  "by-itself": "alwaysOn.updates.byItself",
-  restart: "alwaysOn.updates.restart",
-  package: "alwaysOn.updates.package",
-  none: "alwaysOn.updates.none",
-} as const satisfies Record<AlwaysOnHomeState["updates"], LocaleKey>;
-
 /** What the switch turned on, one line each, as main reads it now. */
 export function alwaysOnLines(state: AlwaysOnHomeState): Line[] {
   return [
     { key: state.openAtLogin ? "alwaysOn.login.on" : state.available ? "alwaysOn.login.off" : "alwaysOn.login.unavailable", good: state.openAtLogin },
     { key: state.awake === "holding" ? "alwaysOn.awake.on" : "alwaysOn.awake.battery", good: state.awake === "holding" },
-    { key: UPDATE_LINE[state.updates], good: state.updates === "by-itself" },
     { key: state.platform === "linux" ? "alwaysOn.windowClosedLinux" : "alwaysOn.windowClosed", good: true },
     { key: "alwaysOn.restarts", good: true },
   ];

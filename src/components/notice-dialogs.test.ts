@@ -21,7 +21,7 @@ const mount = async (element: ReturnType<typeof createElement>) => {
   roots.push(root);
   await act(async () => { root.render(element); });
 };
-const showPopup = () => mount(createElement(WhatsNewPopup, { view: VIEW, report: () => {}, onBuy: () => {}, onDone: done }));
+const showPopup = () => mount(createElement(WhatsNewPopup, { view: VIEW, onBuy: () => {}, onDone: done }));
 
 beforeEach(() => { setLocale("en"); roots = []; done.mockClear(); });
 afterEach(async () => { for (const root of roots) await act(async () => root.unmount()); document.body.replaceChildren(); vi.useRealTimers(); });
@@ -88,4 +88,19 @@ it("the calendar's Quick create (a dialog with only a label) counts too", () => 
   expect(otherDialogOpen()).toBe(true);
   quick.remove();
   expect(otherDialogOpen()).toBe(false);
+});
+
+it("reacts to dialogs opening and closing via MutationObserver without polling timers", async () => {
+  vi.useFakeTimers();
+  const seen: boolean[] = [];
+  const Probe = () => { seen.push(useOtherDialogOpen(true)); return null; };
+  await mount(createElement(Probe));
+  expect(seen.at(-1)).toBe(false);
+  const other = document.body.appendChild(document.createElement("div"));
+  other.setAttribute("role", "dialog");
+  await act(async () => { await Promise.resolve(); });
+  expect(seen.at(-1)).toBe(true);
+  other.remove();
+  await act(async () => { await Promise.resolve(); });
+  expect(seen.at(-1)).toBe(false);
 });

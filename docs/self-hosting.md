@@ -255,8 +255,7 @@ stops the service, copies the data into a Podman volume and checks the copy,
 points the unit at the new image and restarts the service. Then it waits until
 the server answers and can still start bots. If it cannot, the old image and
 the copy of the data go back. `update.sh --rollback` goes back after an update
-that worked. Run it as your user, without `sudo`. The app's **Update server**
-button does not run it on this install yet: run `update.sh` yourself.
+that worked. Run `update.sh` as your user, without `sudo`.
 When a rollback cannot find the old version by its digest, it names the
 copy it kept on this machine, `openmausbot-before-update:local`, in the
 unit and in `.env`. Running the installer again never downloads that name:
@@ -1384,7 +1383,10 @@ grant desktop control.
 
 Managed VPS desktops stop after 480 idle minutes by default. Set
 `vpsIdle.timeoutMinutes` in `config.json` to a whole number from 5 to 1440.
-Private desktops have their own `localVm.idleTimeoutMinutes` setting.
+Private desktops have their own `localVm.idleTimeoutMinutes` setting. With
+`localVm.mode: "per-bot"`, a bot's own `localVm.keepDesktopRunning: true`
+keeps its desktop up through idle; it still counts toward `localVm.maxInstances`
+and the setting is cleared when the bot is deleted.
 
 An open Local VM viewer keeps that VM's idle timer active. Remote VPS viewers
 share a tunnel; it closes 30 seconds after the last viewer leaves, allowing
@@ -1485,8 +1487,9 @@ chosen backup that can carry on, the bot waits for the reset and the
 notification says so ("…no backup you chose can take over"); no other AI is
 picked for it. Nobody is asked.
 
-- **Which AI.** For one model's own limit, the same AI's default model first;
-  then the backups chosen for the bot or in Automatic recovery, in that order.
+- **Which AI.** The backups chosen for the bot or in Automatic recovery, in
+  that order; for one model's own limit or its credits, the same AI's default
+  model after them.
   Only an AI that can run a turn now (installed, signed in,
   allowed by your organisation, not limited itself) with the tools and the
   working folder the current one has, and one the conversation's approval level
@@ -1972,20 +1975,10 @@ directory and lasts across restarts until it is resumed.
 Self-hosted servers follow the **stable** channel: a released version that our
 own Clouds have run for 48 hours, named by the image tag `stable` and by
 [`stable.json`](https://raw.githubusercontent.com/milind-soni/OpenMausBot/channels/stable.json).
-`latest` follows `main` and is not for a server you rely on. The update check
-(`GET /api/updates/check`, **Check for updates** in the app) compares the
-server with the stable version; `OMB_UPDATE_CHANNEL=newest` makes it follow
-every release instead.
+`latest` follows `main` and is not for a server you rely on.
 
 A server installed with the [installer](deploy-vps.md#quick-start-one-command-on-your-own-domain)
 updates with `sudo /opt/openmausbot/update.sh`, which the installer puts there.
-Its admins can also press **Update server** in **Settings → Updates**, which runs
-that same script on the server; a Docker checkout gets the button with
-`sudo deploy/update-runner.sh --install`. Until the bots' sandbox is on for
-self-hosted servers, a bot can ask for the same update, so the runner allows only
-the standard forward update, once per stable release, and never removes your own
-copy of the data. [How it works and
-what it can and cannot do](deploy-vps.md#from-the-app-update-server).
 
 ```sh
 cd deploy && git pull && ./update.sh                                    # Docker: copy the data, update, roll back on failure

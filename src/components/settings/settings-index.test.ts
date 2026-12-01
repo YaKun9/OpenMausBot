@@ -153,8 +153,6 @@ describe("old links", () => {
     expect(where("experimental")).toEqual({ page: "bots", anchor: "early" });
     expect(where("skills")).toEqual({ page: "bots" });
     expect(resolveSettingsTarget("skills", fullContext({ skills: true }))).toEqual({ page: "bots", anchor: "skills" });
-    expect(where("updates")).toEqual({ page: "app", anchor: "updates" });
-    expect(resolveSettingsTarget("updates", PEOPLE["My Cloud in a browser (owner)"])).toEqual({ page: "overview" });
     expect(where("usage")).toEqual({ page: "usage" });
   });
 

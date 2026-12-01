@@ -3,8 +3,7 @@ name: Promote to stable
 # Makes one released version the `stable` channel that self-hosted servers follow. Run by hand, after our own Clouds
 # have run the version for 48 hours. Nothing is built: the `stable` tags of the server image (linux/amd64 and
 # linux/arm64) and of the Cloud home image move to the digests the release already published, and stable.json on the
-# `channels` branch records them. A server reads that file over plain HTTPS (server/update-check.ts,
-# deploy/update.sh). `latest` keeps following main and is not touched.
+# `channels` branch records them. The manual deployment script reads that file over plain HTTPS (deploy/update.sh). `latest` keeps following main and is not touched.
 on:
   workflow_dispatch:
     inputs:

@@ -19,7 +19,7 @@ vi.mock("@/state/store", () => ({
   },
   useStore: () => ({ state: { instances: f.instances, config: f.config }, dispatch: f.dispatch }),
 }));
-vi.mock("@/lib/analytics", () => ({ track: vi.fn(), emailGateDone: () => false }));
+vi.mock("@/lib/email-gate", () => ({ emailGateDone: () => false }));
 vi.mock("@/lib/brand", () => ({ brandStatus: () => ({ source: f.brand }), productName: () => "MausBot" }));
 vi.mock("@/lib/app-links", async (original) => ({ ...await original<typeof import("@/lib/app-links")>(), openExternalLink: async (url: string) => { f.opened.push(url); } }));
 vi.mock("@/components/EngineSetup", async () => {
@@ -32,7 +32,6 @@ vi.mock("./beats/OrganisationRow", () => ({ OrganisationRow: (props: NonNullable
 const { ConnectAi, ConnectAiDialog } = await import("./ConnectAi");
 const { useWelcomeAi } = await import("./welcome-ai");
 const { useStore } = await import("@/state/store");
-const { track } = await import("@/lib/analytics");
 
 /** As the first screen has it: the AI it stands on, tested once, handed to the block, with the one picked there. */
 function FirstScreenAi({ hosted = false }: { hosted?: boolean }) {
@@ -67,7 +66,6 @@ beforeEach(() => {
   f.checks = [];
   f.instances = [engine("grok", "grokAgent", "Grok", false), engine("claude", "claudeAgent", "Claude", false), engine("codex", "codex", "Codex", false)];
   f.dispatch.mockReset(); f.config = {}; f.brand = "default"; f.opened = [];
-  vi.mocked(track).mockClear();
   f.row = null;
   f.fail = false;
   vi.stubGlobal("ogb", undefined);
@@ -278,7 +276,6 @@ describe("connecting an AI on the first screen", () => {
 
 describe("the ModelGo option", () => {
   const option = () => host.querySelector("[data-modelgo-option]");
-  const events = () => vi.mocked(track).mock.calls.filter(([name]) => name === "modelgo_offer").map(([, props]) => props);
   const provider = (ready = false) => engine("modelgo", "modelgo", "ModelGo (API)", ready);
 
   it("lists ModelGo as an ordinary provider", async () => {
@@ -286,7 +283,6 @@ describe("the ModelGo option", () => {
     await show();
     expect(option()).toBeNull();
     expect(host.textContent).toContain("ModelGo");
-    expect(events()).toEqual([]);
   });
 
   it("opens the normal provider setup without sponsor tracking", async () => {
@@ -295,7 +291,6 @@ describe("the ModelGo option", () => {
     const row = [...host.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")].find(button => button.textContent?.includes("ModelGo"))!;
     await act(async () => { row.click(); });
     expect(host.querySelector('[data-engine-setup="modelgo"]')).toBeTruthy();
-    expect(events()).toEqual([]);
   });
 
   it("is not added on a white-label build, a desktop whose organization refuses it, or a hosted workspace; nor once connected", async () => {

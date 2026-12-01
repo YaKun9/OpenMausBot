@@ -1,6 +1,5 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { BotAvatar } from "@/components/Avatar";
-import { productName } from "@/lib/brand";
 import { t } from "@/lib/i18n";
 import { lastSeen } from "@/lib/pairing-time";
 import type { Device, DeviceAction } from "@/lib/devices";
@@ -8,9 +7,7 @@ import { vpsServerId } from "../../../shared/bot-computers";
 import { VpsServerEditor } from "../keys/VpsServerEditor";
 import { LendComputerSwitch } from "../LendComputerSwitch";
 import { OwnServerLink } from "../PlaceAddSheet";
-import { updateCommand } from "../ServerList";
 import { needOf, useBotsOn } from "./device-parts";
-import { CommandRow } from "./PairCodePanel";
 import { kindLabel, routeList } from "./device-words";
 
 export function actionLabel(action: DeviceAction, device?: Device): string {
@@ -19,7 +16,6 @@ export function actionLabel(action: DeviceAction, device?: Device): string {
     case "retry": return t("devicesPage.action.tryAgain");
     case "pair-again": return t("servers.pairAgain");
     case "copy-address": return t("servers.copyAddress");
-    case "copy-update": return t("devicesPage.action.howToUpdate");
     case "manage": return t("devicesPage.action.manage");
     case "turn-on-way": return t("devicesPage.action.turnOnWay");
     case "remove":
@@ -117,15 +113,12 @@ export function DeviceDetails({ device, onAction, onRemoved, now, pairing, onPai
   extra?: DeviceExtra;
 }) {
   const need = needOf(device);
-  const update = device.actions.find((action) => action.type === "copy-update");
   const pairAgain = device.actions.find((action) => action.type === "pair-again");
-  const { lead, remove } = orderActions(device);
+  const { lead: actions, remove } = orderActions(device);
   const signOut = signOutOf(device);
-  const actions = lead.filter((action) => action.type !== "copy-update");
   const act = (chosen: Device, action: DeviceAction) => (action.type === "pair-again" ? onPairing(true) : onAction(chosen, action));
   const vps = vpsOf(device);
   const lend = lendsHere(device);
-  const [version] = useState(() => window.ogb?.app?.version ?? "");
   const pairForm = useRef<HTMLDivElement>(null);
   // Pair again keeps the device it is for in view: the row's own name sits right above its form.
   useEffect(() => { if (pairing) pairForm.current?.closest("[data-device-row]")?.scrollIntoView?.({ block: "start" }); }, [pairing]);
@@ -144,12 +137,6 @@ export function DeviceDetails({ device, onAction, onRemoved, now, pairing, onPai
       </dl>
       {device.note === "unreachable" && <p data-device-unreachable="" className="text-[13px] leading-[18px] text-ink-secondary">{t("devicesPage.detail.unreachableLine", { name: device.name })}</p>}
       {extra?.controls}
-      {update?.type === "copy-update" && (
-        <div data-device-update="" className="flex flex-col gap-1.5">
-          <p className="text-[13px] leading-[18px] text-ink">{t("devicesPage.update.runPlain", { name: device.name, app: productName() })}</p>
-          <CommandRow label="" command={updateCommand(update.install, version)} />
-        </div>
-      )}
       {device.usesThisComputer && !lend && <p className="text-[13px] leading-[18px] text-ink-secondary">{t("servers.share.on", { name: device.name })}</p>}
       {lend && <LendComputerSwitch id={lend} look="setting" />}
       {vps && <div data-device-ssh-editor=""><VpsServerEditor serverId={vps} onRemoved={onRemoved} /></div>}

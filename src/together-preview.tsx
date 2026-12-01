@@ -138,7 +138,7 @@ function Gallery() {
         <div className="flex h-full w-[280px] shrink-0 max-sm:w-full"><Sidebar open onClose={() => {}} /></div>
         <div className="min-w-0 flex-1 bg-canvas max-sm:hidden" />
         {view.startsWith("notice") && <TogetherNotice onClose={() => {}} />}
-        {carousel && typeof carousel === "object" && <WhatsNewPopup view={carousel} report={noop} onBuy={noop} onOpenApps={noop} onDone={noop} />}
+        {carousel && typeof carousel === "object" && <WhatsNewPopup view={carousel} onBuy={noop} onOpenApps={noop} onDone={noop} />}
       </div>
     </StoreContext.Provider>
   );

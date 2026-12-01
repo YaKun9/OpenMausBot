@@ -1,6 +1,6 @@
 import { serverTransport } from "../../electron/server-address.mjs";
 import { vpsServerId, type BotComputerState } from "../../shared/bot-computers";
-import type { ServerInstall, ServerStatus } from "../../electron/server-status.mjs";
+import type { ServerStatus } from "../../electron/server-status.mjs";
 import type { CompanionState, PhoneDevice } from "./companion-types";
 import type { PublicPhone } from "./phones";
 
@@ -13,7 +13,7 @@ export type DeviceStatus = "online" | "offline" | "attention" | "unknown";
 export type DeviceRoute = "here" | "local" | "tailscale" | "relay" | "cloud" | "internet" | "ssh" | "paired";
 /** What needs the person, when `status` is `attention` (or `offline` with a way to try again). `no-way-in`: a phone with
  * none of its ways to this computer turned on. */
-export type DeviceNote = "update" | "signed-out" | "insecure" | "unreachable" | "reconnecting" | "no-way-in";
+export type DeviceNote = "signed-out" | "insecure" | "unreachable" | "reconnecting" | "no-way-in";
 
 /** Where a device was read from, and its id there: what every action acts on. */
 export type DeviceSource =
@@ -31,7 +31,6 @@ export type DeviceAction =
   | { type: "copy-address"; address: string }
   | { type: "pair-again"; placeId: string; address: string }
   | { type: "retry"; placeId: string }
-  | { type: "copy-update"; install: ServerInstall | null }
   | { type: "manage"; page: "ai" | "desktops" | "app"; anchor?: string }
   | { type: "turn-on-way" };
 
@@ -147,7 +146,7 @@ const byHand = (entry: SavedPlace) => Boolean(entry.origin) && !entry.home && !e
 
 function placeState(status: ServerStatus | undefined): Pick<Device, "status" | "note"> {
   if (!status) return { status: "unknown" };
-  if (status.state === "connected") return status.behind ? { status: "attention", note: "update" } : { status: "online" };
+  if (status.state === "connected") return { status: "online" };
   if (status.state === "signedOut") return { status: "attention", note: "signed-out" };
   if (status.state === "insecure") return { status: "attention", note: "insecure" };
   if (status.state === "cantReach") return { status: "offline", note: "unreachable" };
@@ -163,7 +162,6 @@ function fromPlace(entry: SavedPlace, status: ServerStatus | undefined, lends: b
   const actions: DeviceAction[] = [{ type: "switch", placeId: entry.id }];
   if (hand && entry.origin) {
     if (state.note === "unreachable") actions.push({ type: "retry", placeId: entry.id });
-    if (state.note === "update") actions.push({ type: "copy-update", install: status?.install ?? null });
     // One way back per case: Try again while it can't be reached, Pair again only once its sign-in is gone or unsafe.
     if (state.note === "signed-out" || state.note === "insecure") actions.push({ type: "pair-again", placeId: entry.id, address: entry.origin });
     actions.push({ type: "copy-address", address: entry.origin });

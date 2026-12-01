@@ -1,5 +1,6 @@
 // Google Antigravity through its official ACP server: managed runtime, isolated Google profile,
 // model/mode configuration and OAuth.
+import { ensureFirstAntigravityCli } from "../antigravity-first-install.ts";
 import type { ChildProcess } from "node:child_process";
 import type { ApprovalMode } from "../../shared/approval-mode.ts";
 import { dirname, join } from "node:path";
@@ -200,6 +201,9 @@ const support: AcpSupport = {
   sessionModelEnv: "AGY_ACP_DEFAULT_MODEL",
   sessionScopedApproval: true,
   resumeMethod: "resume",
+  // session/resume in a live process keeps the MCP registrations it opened first, so a rotated
+  // app bearer is still sent (HTTP 401) alongside the new one until the process is replaced.
+  restartOnMcpChange: true,
   // The packaged runtime unpacks and loads a ~1 GB Python bundle before it answers initialize (STARTUP_TIMEOUT_MS).
   coldStartCost: "expensive",
   // The startup model read is a second runtime process and a thinking-level survey: a saved list stands in for it.
@@ -303,7 +307,7 @@ const support: AcpSupport = {
         // A CLI that could not answer leaves `authenticated` out, which no caller reads as signed out.
         const authenticated = await nativeSignedIn(instanceId, runtime, profile).catch(() => undefined);
         const account = authenticated ? await antigravityAccount(antigravityCliTokenPath(instanceId)) : undefined;
-        return { state: "available", version: runtime.version, nativeCli: true, ...(runtime.source !== "managed" ? { externalCli: true as const } : {}), ...(authenticated === undefined ? {} : { authenticated }), ...(account ? { account } : {}) };
+        return { state: "available", version: runtime.version, nativeCli: true, ...(authenticated === undefined ? {} : { authenticated }), ...(account ? { account } : {}) };
       }
       return {
         state: "available",
@@ -423,7 +427,10 @@ export const AntigravityDriver: ProviderDriver<AcpConfig> = {
       ...base,
       adapter: {
         ...base.adapter,
-        sendTurn: async (turn) => base.adapter.sendTurn(stageAntigravitySkills(turn, antigravityProfileDirectory(input.instanceId))),
+        sendTurn: async (turn) => {
+          await ensureFirstAntigravityCli(input.config.cli, { env: environmentNow() });
+          return base.adapter.sendTurn(stageAntigravitySkills(turn, antigravityProfileDirectory(input.instanceId)));
+        },
       },
       get models() {
         return base.models;
@@ -437,7 +444,6 @@ export const AntigravityDriver: ProviderDriver<AcpConfig> = {
       snapshot: async () => {
         const snapshot = await base.snapshot();
         if (snapshot.state === "available") installFailure = undefined;
-        // The engine updater (or another account's card) is installing a runtime here now.
         if (snapshot.state === "unavailable" && antigravityInstallRunning()) return { ...snapshot, installing: true };
         return snapshot.state === "unavailable" && installFailure
           ? { ...snapshot, reason: installFailure }
@@ -464,6 +470,7 @@ export const AntigravityDriver: ProviderDriver<AcpConfig> = {
       authenticationMethod: "callback-url",
       startAuthentication: () => alone(async () => {
         await signingOut;
+        await ensureFirstAntigravityCli(input.config.cli, { env: environmentNow() });
         const { runtime, profile } = await runtimeAndProfile();
         if (!(await login.cancel())) throw new Error("The Antigravity sign-in in progress could not be stopped. Try again.");
         auth.cancel();

@@ -167,18 +167,6 @@ export function npmInstallArgs(prefix: string, pkg: string, version = "latest"):
   return ["install", "-g", "--prefix", prefix, "--loglevel=error", "--include=optional", `--allow-scripts=${pkg}`, `${pkg}@${version}`];
 }
 
-/** The version npm's `latest` tag names for `pkg` now. */
-export async function npmLatestVersion(pkg: string, baseDir = DATA_DIR): Promise<string> {
-  const prefix = enginesPrefix(baseDir);
-  mkdirSync(prefix, { recursive: true });
-  const result = await runNpm(["view", `${pkg}@latest`, "version", "--loglevel=error"], npmEnvironment(process.env, augmentedPath(), botBox.enabled(), baseDir), prefix, PROBE_TIMEOUT_MS * 2);
-  const version = stripVTControlCharacters(result.output).split(/\r?\n/).map((line) => line.trim()).filter(Boolean).at(-1);
-  if (result.code !== 0 || !version || !/^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(version)) {
-    throw new Error(`npm could not look up the newest ${pkg}.${tail(result.output)}`);
-  }
-  return version;
-}
-
 async function installOnce(pkg: string, options: InstallOptions): Promise<void> {
   const prefix = enginesPrefix(options.baseDir);
   mkdirSync(prefix, { recursive: true });

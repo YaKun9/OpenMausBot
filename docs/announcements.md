@@ -20,7 +20,7 @@ change to it on `main` and every install that runs this version or later picks i
   fails, is slow (ten seconds at most), is larger than 64 KB, is not JSON or does not validate is dropped and the last
   good copy is kept. A page's first ask waits at most three seconds for the first download; nothing else ever waits for
   it, and nothing is shown when it fails. The fetch, cache and failure handling are one helper,
-  `server/announcements/remote-file.ts`, which the release notes below use too (the model manifest keeps its own copy).
+  `server/announcements/remote-file.ts` (the model manifest keeps its own copy).
 - **Cards, not pages.** The file carries words, a picture's address and one of a few button actions. The app draws the
   card with its own notice card (`src/components/AnnouncementCard.tsx`); nothing in the file is read as HTML or run.
 
@@ -29,10 +29,11 @@ change to it on `main` and every install that runs this version or later picks i
 One plain GET of that public file, from the server: no cookie, no account, no install id, no version, no query string.
 GitHub sees the server's IP address, as for any download. When a card has a picture, the person's browser loads it from
 the same place, with no cookie and no referrer. Clicking a card's link opens its address exactly as the file has it,
-in the system browser on the desktop (a new tab with no opener or referrer in a browser), with nothing added. With
-analytics on, the app counts the card (see [Counting](#counting)).
+in the system browser on the desktop (a new tab with no opener or referrer in a browser), with nothing added.
 
 Older versions of the app know nothing of this file and never download it.
+
+This fork shows product news and tips. Sponsored cards and built-in upgrade offers are excluded.
 
 ## Publishing a card
 
@@ -192,25 +193,9 @@ with the cards). Give a card `starts` when its date matters.
 
 ### What each release brought
 
-The list also has one row per app release, newest first among the rest by its date: **What's new in** its version, the
-leads of its first two lines, and **See all changes**, which opens its sections and lines in place. The row of the
-version running here says **You're on this version**; when the desktop app has an update downloaded, that version's row
-(or a row on top from the update's own notes, when the list does not have it yet) has **Restart to update**, which does
-what the update card's button does. A branded build lists no releases.
+Release notes are read from the copy of `announcements/releases.json` bundled with this installation. Reading these notes makes no network request.
 
-The releases come from [`announcements/releases.json`](../announcements/releases.json), delivered like the cards: bundled,
-cached under `providers/announcements/`, downloaded from `main` at most hourly with the same switch, at most 128 KB read,
-and handed to pages as `releases` in `GET /api/announcements`. Each release is `{ version, date, sections: [{ title,
-items }] }`; a line is plain text with `**bold**` and `` `code` `` only, which the page draws itself (no tags, links or
-addresses; CI and the app refuse them). The file keeps the latest 20 releases; its JSON Schema is
-`announcements/releases.schema.json`, and `node scripts/check-announcements.mjs` checks both files.
-
-A release raises the red dot when it is newer than the person's last look and later than the version this browser first
-listed announcements on (kept in the browser), so a new install is not told about every release before it. A downloaded
-update's own row never raises it.
-
-**Each release adds its entry with the script**, once the release is published (never in its version-bump PR: `main`
-reaches installs within the hour, and a bump that never ships would list a release nobody can get):
+**Each release adds its entry with the script**, once the release is published:
 
 ```sh
 gh release view v0.1.176 -R milind-soni/OpenMausBot --json body,publishedAt > /tmp/release.json
@@ -230,7 +215,7 @@ the list newest first and moves `updatedAt` forward. Read the diff, then merge i
   `src/components/AppNotices.tsx`), then add one entry to `BUILT_IN_ANNOUNCEMENTS` in `src/lib/announcement-history.ts`:
   its notice id, its date, its title and body keys, its mark, whom it is for (`for`, from the same facts as its notice's
   own rules), and either the popup it reopens (`{ modal }`, drawn by `AnnouncementsPage`'s replay) or its buttons
-  (`{ buttons }`: open a page, write an email, open Add a Cloud). Give an offer its `until` to show Ended after it. Its
+  (`{ buttons }`: open a page, open Add a Cloud). Give an offer its `until` to show Ended after it. Its
   date newer than the person's last look is what raises the dot.
 
 ## Turning it off
@@ -242,24 +227,11 @@ the list newest first and moves `updatedAt` forward. Read the diff, then merge i
   about email, and the usage-analytics switch only stops the counting. A person closes a card with Not now or the X, and
   never sees that card again.
 
-## Counting
-
-With usage analytics on, and only then (the same switch as every other event), each card sends one `announcement` event
-per step: `{ id, kind, action }`, `action` being `shown`, `primary`, `secondary` or `close` (the X, Escape or Not now).
-The `id` is the card's own id from this public file, the same for everyone. See [Usage analytics](analytics.md).
-
 ## Tests and previews
 
 Tests never download the live file: `server/testing/setup.ts` and the verification server
 (`scripts/control-omb.ts`, which the renderer previews and UI tests run on) set `OMB_DISABLE_ANNOUNCEMENTS=1`, so their
 pages get no cards whatever `main` holds. The server's tests hand the store a fake fetch.
-
-## Moving the built-in sponsor offer into the feed later
-
-The sponsor's offer (`MODELGO_OFFER_NOTICE`) was What's new's last slide in `whats-new-2026-11b`; `whats-new-2026-11c`
-has no sponsor slide, and the offer stays listed in Announcements. To bring it back as a card: publish a `sponsor` card
-with the same words, its mark and `MODELGO_URL` as its `open_url`, in a release whose app treats the old seen ids as the
-card's (mark `announcement:<id>` seen when `modelgo-offer-2026-11` or `whats-new-2026-11b` is).
 
 ## Design notes
 

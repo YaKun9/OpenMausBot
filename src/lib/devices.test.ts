@@ -10,7 +10,7 @@ import type { PublicPhone } from "./phones";
 
 const NOW = 1_800_000_000_000;
 const here = { name: "This computer", kind: "computer" as const, version: "0.1.180", desktop: true };
-const status = (id: string, over: Partial<ServerStatus> = {}): ServerStatus => ({ id, state: "connected", since: NOW, version: "0.1.180", behind: false, install: "npx", ...over });
+const status = (id: string, over: Partial<ServerStatus> = {}): ServerStatus => ({ id, state: "connected", since: NOW, version: "0.1.180", install: "npx", ...over });
 const phone = (id: string, name: string, over: Partial<PhoneDevice> = {}): PhoneDevice => ({ id, name, createdAt: NOW - 1e9, lastSeenAt: NOW - 3_600_000, cloudDesktopAccess: false, ...over });
 const app = (key: string, name: string, online = true): PublicPhone => ({
   key, registration: { installId: key, name, platform: "ios", appVersion: "2.4.0", timeZone: "UTC", capabilities: {} }, registeredAt: NOW - 1e9, seen: NOW - 60_000, lastUsedAt: null, online, busy: false,
@@ -36,7 +36,7 @@ describe("the device list", () => {
         { id: "vps", kind: "remote", name: "Hetzner box", origin: "https://maus.example.com" },
         { id: "lan", kind: "remote", name: "Old PC", origin: "http://192.168.1.40:8799" },
       ]),
-      statuses: [status("mini", { behind: true, version: "0.1.170", install: "global" }), status("vps", { state: "cantReach" }), status("lan", { state: "signedOut" })],
+      statuses: [status("mini", { version: "0.1.170", install: "global" }), status("vps", { state: "cantReach" }), status("lan", { state: "signedOut" })],
       lending: [{ id: "mini", enabled: true }, { id: "lan", enabled: false }],
     });
     expect(devices.map((device) => device.id)).toEqual(["here", "place:home", "place:mini", "place:vps", "place:lan"]);
@@ -45,8 +45,7 @@ describe("the device list", () => {
     expect(devices.filter((device) => device.usesThisComputer).map((device) => device.id)).toEqual(["place:mini"]);
     expect(home!.address).toBeUndefined();
     expect(home!.actions.map((action) => action.type)).toEqual(["switch"]);
-    expect(mini).toMatchObject({ kind: "server", route: "tailscale", status: "attention", note: "update", version: "0.1.170", address: "http://studio-mini.tail1234.ts.net:8799" });
-    expect(mini!.actions).toContainEqual({ type: "copy-update", install: "global" });
+    expect(mini).toMatchObject({ kind: "server", route: "tailscale", status: "online", version: "0.1.170", address: "http://studio-mini.tail1234.ts.net:8799" });
     expect(vps).toMatchObject({ route: "internet", status: "offline", note: "unreachable" });
     expect(vps!.actions.map((action) => action.type)).toEqual(["switch", "retry", "copy-address", "remove"]);
     expect(lan).toMatchObject({ route: "local", status: "attention", note: "signed-out" });
@@ -92,12 +91,12 @@ describe("the device list", () => {
     expect(devices.map((device) => device.id)).toEqual(["here", "place:mini"]);
     expect(devices[1]).toMatchObject({ status: "online", routes: ["tailscale"], sources: [{ type: "place", id: "mini" }, { type: "session", id: "s1" }] });
     expect(devices[1]!.note).toBeUndefined();
-    const behind = build({
+    const connected = build({
       places: places([{ id: "mini", kind: "remote", name: "Studio Mac mini", origin: "http://studio-mini.tail1234.ts.net:8799" }]),
-      statuses: [status("mini", { behind: true })],
+      statuses: [status("mini")],
       sessions: { current: null, sessions: [{ id: "s1", label: "Studio Mac mini", scopes: ["admin"], lastSeenAt: NOW }] },
     });
-    expect(behind[1]).toMatchObject({ kind: "desktop", status: "attention", note: "update" });
+    expect(connected[1]).toMatchObject({ kind: "desktop", status: "online" });
   });
 
   it("keeps two sessions with one label apart, and never joins a phone to a computer", () => {
@@ -144,12 +143,12 @@ describe("the device list", () => {
   it("marks live only what is connected at this moment: a phone on its link, a place this app is connected to", () => {
     const devices = build({
       places: places([{ id: "a", kind: "remote", name: "A", origin: "https://a.example.com" }, { id: "b", kind: "remote", name: "B", origin: "https://b.example.com" }]),
-      statuses: [status("a"), status("b", { behind: true })],
+      statuses: [status("a"), status("b")],
       companion: { devices: [phone("on", "On"), phone("off", "Off")], connectedDeviceIds: ["on"] },
       sessions: { current: null, sessions: [{ id: "s", label: "Chrome on Windows", scopes: ["admin"], lastSeenAt: NOW - 60_000 }] },
     });
     const live = Object.fromEntries(devices.map((device) => [device.id, Boolean(device.live)]));
-    expect(live).toMatchObject({ "place:a": true, "place:b": false, "phone:on": true, "phone:off": false, "session:s": false });
+    expect(live).toMatchObject({ "place:a": true, "place:b": true, "phone:on": true, "phone:off": false, "session:s": false });
   });
 
   it("groups the map by what each device is, in one fixed order, this place apart", () => {

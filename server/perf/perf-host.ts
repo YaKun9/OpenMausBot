@@ -1,5 +1,5 @@
 // The server's one performance recorder: turn timings from the bus and the store, the process sampler, rate-limited log
-// lines for slow events, and the views the health read, a @devs report and the desktop's diagnostics take from them.
+// lines for slow events, and the views the health read and the desktop's diagnostics take from them.
 import { join } from "node:path";
 
 import type { EngineLimitsReport } from "../../shared/limit-reset.ts";
@@ -138,7 +138,6 @@ export function createPerfHost(deps: PerfHostDeps) {
   const watch: StallWatch | null = deps.timer !== false && deps.watchStalls === true
     ? guarded("stall-watch", () => startStallWatch({ dataDir: deps.dataDir, ...(deps.log ? { log: deps.log } : {}) }), null) : null;
   const caught = () => guarded("stall-watch", () => stallReportLines(watch?.recent() ?? []), []);
-  /** Stall records right under the heading: a @devs report keeps only the first lines of this part. */
   const stallsFirst = (lines: string[]) => { const stalls = caught(); return lines[0]?.startsWith("## ") ? [lines[0], ...stalls, ...lines.slice(1)] : [...stalls, ...lines]; };
   const disk: DiskUsage | null = deps.disk ?? (deps.storage ? createDiskUsage({ roots: [{ path: deps.storage.home, scope: "home" }, { path: deps.dataDir, scope: "data" }], volume: deps.storage.home,
     busy: () => timings.running(), knownBot: deps.storage.knownBot, file: join(deps.dataDir, STORAGE_FILE),
@@ -178,7 +177,6 @@ export function createPerfHost(deps: PerfHostDeps) {
     /** Seconds until the owner may ask for a pass; null where nothing is measured. */
     storageMeasureInS: (): number | null => guarded("storage", () => measure?.inS() ?? null, null),
     measureStorage: (): MeasureAnswer | null => guarded("storage", () => measure?.measure() ?? null, null),
-    /** For a @devs report: these conversations' and bots' latest turns, then everything else. */
     lines(filter: { threadIds: readonly string[]; botIds: readonly string[] }): string[] {
       return stallsFirst(guarded("lines", () => perfLines(sources(), timings.recent({ ...filter, limit: RECENT_IN_REPORT }), "Latest turns in this conversation or of its bots, newest last:"), PERF_UNAVAILABLE));
     },

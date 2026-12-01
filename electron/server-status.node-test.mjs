@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { checkServer, createServerStatus, installServerStatus, reconnectDelay, RECONNECT, versionBehind } from "./server-status.mjs";
+import { checkServer, createServerStatus, installServerStatus, reconnectDelay, RECONNECT } from "./server-status.mjs";
 
 test("reconnect waits grow with jitter from about 2 s to a 5 minute cap", () => {
   assert.equal(reconnectDelay(0, () => 0), 1_000);
@@ -12,17 +12,6 @@ test("reconnect waits grow with jitter from about 2 s to a 5 minute cap", () => 
     assert.equal(reconnectDelay(attempt, () => 1), RECONNECT.capMs, String(attempt));
     assert.equal(reconnectDelay(attempt, () => 0), RECONNECT.capMs / 2, String(attempt));
   }
-});
-
-test("the version banner is only for a server behind this app", () => {
-  assert.equal(versionBehind("0.1.140", "0.1.147"), true);
-  assert.equal(versionBehind("0.1.147", "0.1.147"), false);
-  assert.equal(versionBehind("0.1.150", "0.1.147"), false);
-  assert.equal(versionBehind("0.2.0", "0.1.147"), false);
-  assert.equal(versionBehind("0.1.9", "0.1.10"), true);
-  assert.equal(versionBehind("unknown", "0.1.147"), false);
-  assert.equal(versionBehind(null, "0.1.147"), false);
-  assert.equal(versionBehind("0.1.140-beta.1", "0.1.147"), true);
 });
 
 const descriptor = (extra = {}) => new Response(JSON.stringify({ environmentId: "env", label: "hetzner-1", version: "0.1.140", capabilities: { install: "docker", ...extra } }));
@@ -72,7 +61,7 @@ function harness(results, entries = [{ id: "vps", origin: "https://maus.example.
   const c = clock();
   const checks = [];
   let changes = 0;
-  const status = createServerStatus({ entries: () => entries, appVersion: "0.1.147", random: () => 1, now: c.now, setTimeout: c.setTimeout, clearTimeout: c.clearTimeout,
+  const status = createServerStatus({ entries: () => entries, random: () => 1, now: c.now, setTimeout: c.setTimeout, clearTimeout: c.clearTimeout,
     onChange: () => { changes++; }, check: async (origin) => { checks.push(origin); return results.length > 1 ? results.shift() : results[0]; } });
   return { c, checks, status, changes: () => changes };
 }
@@ -116,7 +105,7 @@ test("a reachable server is checked again each minute, and a network change or f
   const h = harness([{ kind: "ok", version: "0.1.140", install: "npx" }]);
   h.status.sync();
   await settle();
-  assert.deepEqual(h.status.list(), [{ id: "vps", state: "connected", since: 0, version: "0.1.140", behind: true, install: "npx" }]);
+  assert.deepEqual(h.status.list(), [{ id: "vps", state: "connected", since: 0, version: "0.1.140", install: "npx" }]);
   assert.deepEqual(h.c.pending(), [RECONNECT.healthyMs]);
   const failing = harness([{ kind: "transient" }]);
   failing.status.sync();

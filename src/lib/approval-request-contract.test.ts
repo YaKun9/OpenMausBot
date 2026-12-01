@@ -16,10 +16,6 @@ import type { Message } from "@/state/store";
 import { approvalDetailText } from "./approval-summary";
 import { setLocale } from "./i18n";
 
-vi.mock("../../server/drivers/codex-release", async (importOriginal) => ({
-  ...await importOriginal<typeof import("../../server/drivers/codex-release")>(),
-  readLatestCodexRelease: async () => "0.156.1",
-}));
 
 type RequestOpened = Extract<RuntimeEvent, { type: "request.opened" }>;
 const selection = () => ({ instanceId: "fixture", model: "fixture-model" });

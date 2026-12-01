@@ -88,7 +88,6 @@ export async function retryOnWindowsFileLock<T>(step: () => Promise<T>, options:
 
 const INSTALL_RECORD = ".install-complete.json";
 
-const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000;
 const CLI_VERSION_PROBE_MS = 5_000;
 
 export interface AntigravityRuntime {
@@ -547,8 +546,7 @@ async function installOnce(options: AntigravityInstallOptions): Promise<Antigrav
   }
 }
 
-/** One install per channel at a time. The two that can download the CLI go one after the other, so the card's install
- * asked during the updater's (or the other way round) finds that release in place instead of downloading it again. */
+/** Concurrent requests for the same runtime share its installation. */
 export function installAntigravityRuntime(options: AntigravityInstallOptions = {}): Promise<AntigravityRuntime> {
   const channel = options.asset !== undefined ? "pinned" : options.native ? "native" : options.nativeByDefault === false ? "pinned-only" : "default";
   const root = `${runtimeRoot(options.baseDir)}\0`;
@@ -582,41 +580,6 @@ export async function antigravityNothingInstalled(baseDir = DATA_DIR, env: NodeJ
     if (await externalRuntime(candidate, "path")) return false;
   }
   return true;
-}
-
-let channelAnswer: { at: number; version: string } | undefined;
-
-/** The native CLI's version when an account here runs it and Google's channel has a newer one. An account runs it when
- * its CLI path asks for it, or when no pinned runtime is installed to go first. With OMB_ANTIGRAVITY_NATIVE_CLI=1 a
- * computer that runs the pinned runtime is also offered the move to the CLI, from the version it runs. The channel's
- * answer is kept for an hour, so an update found while the engine is busy is still there on the next look; a channel
- * that did not answer is asked again. */
-export async function antigravityCliUpdate(options: {
-  baseDir?: string; now?: number; latest?: () => Promise<AntigravityCliReleaseAsset | null>; asset?: AntigravityReleaseAsset | null;
-  /** Every engine's configured CLI path. */
-  configuredClis?: readonly string[];
-  nativeByDefault?: boolean;
-} = {}): Promise<string | null> {
-  if (!ANTIGRAVITY_NATIVE_CLI) return null;
-  const asked = (options.configuredClis ?? []).some(isAntigravityNativeAlias);
-  if (!asked && !(options.nativeByDefault ?? antigravityNativeByDefault())) return null;
-  const root = runtimeRoot(options.baseDir);
-  const active = await activeAntigravityCli(root);
-  const pinned = options.asset === undefined ? resolveAntigravityReleaseAsset() : options.asset;
-  const pinnedHere = pinned ? (await completedRelease(join(root, "versions", pinned.sha256), pinned)) !== null : false;
-  // The updater moves from the pinned runtime only with the switch on; otherwise an account switches itself in Settings.
-  const from = active?.version
-    ?? (ANTIGRAVITY_CLI_FIRST ? (pinnedHere ? pinned!.version : await antigravityOlderRuntime(options.baseDir, pinned)) : null);
-  if (!from) return null;
-  if (active && pinnedHere && !ANTIGRAVITY_CLI_FIRST && !asked && !(await cliCameFirst(root))) return null;
-  const now = options.now ?? Date.now();
-  if (channelAnswer === undefined || now - channelAnswer.at >= UPDATE_CHECK_INTERVAL_MS || now < channelAnswer.at) {
-    const latest = await (options.latest ?? latestAntigravityCliRelease)();
-    if (!latest) return null;
-    channelAnswer = { at: now, version: latest.version };
-  }
-  if (!active) return from;
-  return active.version && isNewer(channelAnswer.version, active.version) ? active.version : null;
 }
 
 /** Whether a process this server started runs a program from `directory`. */

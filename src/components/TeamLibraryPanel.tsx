@@ -1,4 +1,3 @@
-import { track } from "@/lib/analytics";
 import { t } from "@/lib/i18n";
 import { addTemplate } from "@/lib/template-add";
 import { addImport, previewImport } from "@/lib/template-share";
@@ -167,7 +166,6 @@ export function TeamLibraryPanel({
         connections = response.connections?.length ?? 0;
         presets = response.presets?.length ?? 0;
       }
-      track("team_imported", { members: added.bots.length, source: "library", mode: "add", format: "package" });
       onImported({
         name,
         members: added.bots.length,
@@ -212,7 +210,6 @@ export function TeamLibraryPanel({
       for (const group of response.groups ?? []) dispatch({ type: "groupPatched", group });
       for (const routine of response.routines ?? []) dispatch({ type: "routinePatched", routine });
       const first = response.bots?.find((bot) => !bot.hidden);
-      track("team_imported", { members: response.bots?.length ?? 0, source: "organization", mode: "add", format: "package" });
       if (first) {
         dispatch({ type: "select", id: first.id });
         onImported({

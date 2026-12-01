@@ -2,7 +2,6 @@ import { t } from "./i18n";
 import { MAUS_COLORS, type MausColor } from "./mascot";
 import { isMentionBoundary, isMentionNameContinuation } from "../../shared/mention-boundary";
 import { personTagAt, personTagNames } from "../../shared/person-mention";
-import { devsTagAt } from "../../shared/devs-mention";
 import { everyoneTagAt } from "../../shared/everyone-mention";
 import { taggableDepartments } from "../../shared/department-mention";
 import { blankCode } from "../../shared/skill-command";
@@ -84,7 +83,7 @@ export function mentionRanges(text: string, peers: readonly MentionPeer[], every
       at += you;
       continue;
     }
-    const length = all ?? peer?.name.length ?? devsTagAt(rest, botNames);
+    const length = all ?? peer?.name.length;
     if (length === undefined) continue;
     // Only palette values enter CSS.
     const color = all === undefined && peer?.color && Object.hasOwn(MAUS_COLORS, peer.color) ? MAUS_COLORS[peer.color] : undefined;

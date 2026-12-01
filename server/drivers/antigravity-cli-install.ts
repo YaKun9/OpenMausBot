@@ -27,8 +27,7 @@ export const ANTIGRAVITY_NATIVE_CLI = true;
 export const ANTIGRAVITY_NATIVE_CLI_ENV = "OMB_ANTIGRAVITY_NATIVE_CLI";
 
 /** `OMB_ANTIGRAVITY_NATIVE_CLI=1` in the server's environment, read at start: an account whose CLI path names no runtime
- * (none, or `agy`) runs the native CLI even where the pinned runtime is installed, and the engine updater installs the
- * CLI there. An account whose path names a runtime keeps it; nothing is removed. Off (the default), such an account
+ * (none, or `agy`) runs the native CLI even where the pinned runtime is installed. An account whose path names a runtime keeps it; nothing is removed. Off (the default), such an account
  * keeps the pinned runtime where it is installed, and only a new install takes the CLI. A compatible system agy is
  * preferred over either automatic managed choice. */
 export const ANTIGRAVITY_CLI_FIRST = process.env[ANTIGRAVITY_NATIVE_CLI_ENV] === "1";
@@ -117,7 +116,7 @@ export async function activeAntigravityCli(root: string, platform: NodeJS.Platfo
   return typeof active?.releaseId === "string" ? installedAntigravityCli(root, active.releaseId, platform) : null;
 }
 
-/** A published release is read-only, so neither the CLI nor anything it starts can change it: only this app's updater
+/** A published release is read-only, so neither the CLI nor anything it starts can change it: only an explicit installation
  * replaces it. */
 async function sealRelease(directory: string, executable: string, platform: NodeJS.Platform): Promise<void> {
   if (platform === "win32") return;

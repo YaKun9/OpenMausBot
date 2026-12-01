@@ -11,6 +11,7 @@ import {
   cuaExecArgs,
   imageLabelsMatch,
   managedImageDockerfile,
+  prepareCuaDaemonStart,
   wholeScreenshot,
   BASE_IMAGE_DIGEST,
   BASE_IMAGE_LABEL,
@@ -757,6 +758,8 @@ export function vpsContainerRunArgs(
     "unless-stopped",
     "-e",
     `VNC_PW=${viewerSecret}`,
+    "-e",
+    "CUA_DRIVER_RS_UPDATE_CHECK=false",
     imageRef,
   ];
 }
@@ -979,6 +982,7 @@ export async function vpsComputerAction(
         } else {
           assertUsableContainer(before);
           if (before.container === "stopped") {
+            await prepareCuaDaemonStart(containerRef, run);
             await applyResourcesBeforeStart(containerRef, vpsResources(cfg), run);
             await run(["start", containerRef]);
           }
@@ -987,6 +991,7 @@ export async function vpsComputerAction(
         if (before.container === "missing") throw Object.assign(new Error("No VPS container exists for this bot"), { status: 409 });
         if (before.container === "running") throw Object.assign(new Error("The VPS container is already running"), { status: 409 });
         assertUsableContainer(before);
+        await prepareCuaDaemonStart(containerRef, run);
         await applyResourcesBeforeStart(containerRef, vpsResources(cfg), run);
         await run(["start", containerRef]);
       } else {

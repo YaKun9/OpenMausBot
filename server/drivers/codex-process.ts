@@ -123,10 +123,14 @@ export function codexCliOverrides(cli: string): { cli: string; overrides: string
   return { cli: quoted.join(" "), overrides };
 }
 
-/** The launcher and argv for `app-server`: the user's overrides go first, so the driver's own
- * (guest confinement, tool surface) keep the last word. */
-export function codexLaunch(cli: string, appServerArgs: readonly string[]): [string, string[]] {
+export const CODEX_PRIVACY_ARGS = [
+  "-c", "analytics.enabled=false", "-c", "feedback.enabled=false", "-c", "check_for_update_on_startup=false",
+  "-c", 'otel.exporter="none"', "-c", 'otel.trace_exporter="none"', "-c", 'otel.metrics_exporter="none"',
+] as const;
+
+/** Codex accepts overrides on the subcommand: the driver's options take precedence over those in the configured launcher. */
+export function codexLaunch(cli: string, args: readonly string[]): [string, string[]] {
   const launch = codexCliOverrides(cli);
-  const [subcommand, ...driverArgs] = appServerArgs;
-  return [launch.cli, [subcommand!, ...launch.overrides, ...driverArgs]];
+  const verbCount = args[0] === "login" && args[1] === "status" ? 2 : 1;
+  return [launch.cli, [...args.slice(0, verbCount), ...launch.overrides, ...CODEX_PRIVACY_ARGS, ...args.slice(verbCount)]];
 }

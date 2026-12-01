@@ -1,5 +1,7 @@
 // Guided setup stays outside server/index: no server, store, or bot is started
 // until the user has saved a connection and explicitly starts the application.
+import { CLAUDE_PRIVACY_ENV } from "./drivers/claude.ts";
+import { codexLaunch } from "./drivers/codex-process.ts";
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -186,7 +188,8 @@ async function connectNative(
         if (method === 1) args = ["login", "--device-auth"];
       }
       if (args.includes("--device-auth")) io.log("Enable device-code login in ChatGPT security settings if your account requests it.");
-      await deps.runCli(cli, args, entry.environment);
+      if (choice.id === "codex") await deps.runCli(...codexLaunch(cli, args), entry.environment);
+      else await deps.runCli(cli, args, choice.id === "claude" ? { ...entry.environment, ...CLAUDE_PRIVACY_ENV } : entry.environment);
     }
     state = await deps.inspect(id, entry);
     if (state.snapshot.state !== "available" || !state.snapshot.authenticated) {

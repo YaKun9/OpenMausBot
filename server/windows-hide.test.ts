@@ -115,7 +115,7 @@ const ALLOWED: Array<{ file: string; match?: string; why: string }> = [
   { file: "electron/system-proxy.mjs", match: 'execFile("/usr/sbin/scutil"', why: "macOS proxy settings" },
 
   // Options come prebuilt, deliberately detached, or through an approved hiding helper.
-  { file: "server/drivers/antigravity-runtime.ts", match: 'execFile(executablePath, ["--version"], options', why: "options are built just above with windowsHide" },
+  { file: "server/drivers/antigravity-runtime.ts", match: 'execFile(executablePath, args, options', why: "options are built just above with windowsHide" },
   { file: "server/drivers/codex-process.ts", match: "spawn()", why: "spawnHoldingSlot's callback parameter; callers spawn through spawnCli/execFileInGroup, which hide" },
   { file: "server/drivers/device-auth.ts", match: "private exec(args", why: "method declaration; its body spawns via procs.ts spawnCli, which hides on Windows" },
   { file: "server/github/gh-cli.ts", match: "spawn(file: string", why: "interface declaration, not a call" },
@@ -127,7 +127,6 @@ const ALLOWED: Array<{ file: string; match?: string; why: string }> = [
   { file: "server/mcp-gate.ts", match: '...(process.platform === "win32" ? { windowsHide: true } : {})', why: "windowsHide is true on win32" },
   { file: "server/procs.ts", match: '...(process.platform === "win32" ? { windowsHide: true } : { detached: true })', why: "windowsHide is true on win32" },
   { file: "server/memory-store.ts", match: 'stdio: "ignore", windowsHide: false, detached: true', why: "GUI openers must remain visible on Windows" },
-  { file: "electron/elevated-install.mjs", match: "pkexec", why: "Linux package install (pkexec + .deb)" },
   { file: "electron/terminal-launch.mjs", match: "run(executable, args, options", why: "options come from the callers; the win32 caller passes windowsHide: true" },
 
   // Scanner artifacts.

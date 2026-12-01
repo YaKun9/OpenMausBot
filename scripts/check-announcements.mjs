@@ -87,7 +87,7 @@ export function releaseProblems(raw, { previous: rawPrevious = null, now = Date.
     let before = null;
     try { before = parseReleaseFeed(JSON.parse(previous), { nowMs: now }); } catch {}
     if (before?.ok && Date.parse(parsed.feed.updatedAt) <= Date.parse(before.feed.updatedAt)) {
-      problems.push(`${RELEASES_FILE} changed but updatedAt did not move forward; installs keep the copy with the newest updatedAt`);
+      problems.push(`${RELEASES_FILE} changed but updatedAt did not move forward`);
     }
   }
   return problems;

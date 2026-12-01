@@ -36,6 +36,7 @@ export interface DeviceSignIn {
   homeEnv: string;
   homeDir: string;
   loginArgs: readonly string[];
+  launch?(cli: string, args: string[]): [string, string[]];
   /** Set for every command of this sign-in, such as a CLI's switch that keeps it from opening a browser on the server. */
   env?: Readonly<Record<string, string>>;
   install: string;
@@ -93,6 +94,10 @@ export interface DeviceAuthOptions {
 
 /** A fixed login command, not a terminal: CLI output stays in bounded private memory; only the page and code leave. */
 export class DeviceAuthController {
+  private launch(args: string[]): [string, string[]] {
+    return this.spec.launch?.(this.options.cli, args) ?? [this.options.cli, args];
+  }
+
   private flow: Flow | null = null;
   private command: ChildProcess | null = null;
   private signingOut: Promise<void> | null = null;
@@ -275,7 +280,7 @@ export class DeviceAuthController {
       }
       let child: ReturnType<typeof spawnCli>;
       try {
-        child = spawnCli(this.options.cli, args, { env: { ...env, NO_COLOR: "1", ...this.spec.env }, cwd, stdio: ["pipe", "pipe", "pipe"] });
+        child = spawnCli(...this.launch(args), { env: { ...env, NO_COLOR: "1", ...this.spec.env }, cwd, stdio: ["pipe", "pipe", "pipe"] });
       } catch {
         rejectExec(new Error(`${product} could not start on this server. Install or update the configured ${product} CLI, then try again.`));
         return;
@@ -313,7 +318,7 @@ export class DeviceAuthController {
     if (flow.status.phase !== "waiting") return;
     let child: ReturnType<typeof spawnCli>;
     try {
-      child = spawnCli(this.options.cli, args, { env: { ...env, NO_COLOR: "1", ...this.spec.env }, cwd, stdio: ["pipe", "pipe", "pipe"] });
+      child = spawnCli(...this.launch(args), { env: { ...env, NO_COLOR: "1", ...this.spec.env }, cwd, stdio: ["pipe", "pipe", "pipe"] });
     } catch {
       this.finish(flow, "failed", `${product} could not start on this server. Install or update the configured ${product} CLI, then try again.`, "failed");
       return;

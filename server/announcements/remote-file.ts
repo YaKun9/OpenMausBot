@@ -1,9 +1,4 @@
-// A small JSON file the project publishes on main, kept the way the model manifest (server/model-manifest/manifest.ts)
-// keeps its list: a copy bundled with this release, a disk cache of the last good download, and a download from main on
-// raw.githubusercontent.com. The announcement cards (feed.ts) and the release notes (release-notes.ts) both use it.
-// It never runs on a timer of its own: a page asks at launch and about hourly (src/lib/announcements.ts), and that ask
-// refreshes the copy here when it is an hour old, so a server nobody opens never downloads it. The request is a plain
-// anonymous GET: no cookie, no id, no version.
+// The announcement feed refreshes at most hourly with an anonymous GET.
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 

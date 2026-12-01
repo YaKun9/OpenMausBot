@@ -15,7 +15,6 @@
     "scripts/testing/deploy-update-podman.test.ts": 18,
     "scripts/testing/deploy-update.test.ts": 101,
     "scripts/testing/team-computers-fixture.test.ts": 6,
-    "scripts/testing/update-runner.test.ts": 91,
     "server/acp-shutdown.e2e.test.ts": 5,
     "server/antigravity-account-api.test.ts": 5,
     "server/boat-auto-sleep.test.ts": 20,

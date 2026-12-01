@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, Check, Cloud, Copy, Download, Monitor, MoreHorizontal, Search, Upload, X } from "lucide-react";
 import appsClip from "@/assets/whats-new/apps-dark.mp4";
 import appsStill from "@/assets/whats-new/apps-dark.webp";
@@ -10,7 +10,7 @@ import { cn } from "@/lib/cn";
 import { useColorScheme } from "@/lib/color-scheme";
 import { t } from "@/lib/i18n";
 import { reducedMotion } from "@/lib/onboarding";
-import { newCloudUrl, startTeamUrl, type PlanSlide, type WhatsNewAction, type WhatsNewSlide, type WhatsNewView } from "@/lib/whats-new";
+import { newCloudUrl, startTeamUrl, type PlanSlide, type WhatsNewSlide, type WhatsNewView } from "@/lib/whats-new";
 import type { LocaleKey } from "@/locales";
 import { CLOSE, PRIMARY, QUIET, SHEET } from "../cloud-buy/parts";
 import { BotAvatar } from "../Avatar";
@@ -124,20 +124,18 @@ function ClipPicture({ slide, active }: { slide: keyof typeof PICTURES; active: 
 /**
  * What's new after an update, one slide at a time: Next and Back, its dots, the arrow keys. Focus
  * starts at a slide's title and stays inside; Escape (while focus is inside), ×, a click outside, Not now and Got it end it,
- * and so does every button that opens something. `report` counts each slide seen once and each step. `onBuy` opens the
+ * and so does every button that opens something. `onBuy` opens the
  * app's own Add a Cloud for a slide: Get Pro, and Start a Team for someone with a plan of their own, whom the website's Get
  * Team would only tell to write in. `onOpenApps` opens Published apps.
  */
-export function WhatsNewPopup({ view, report, onBuy, onOpenApps, onDone }: {
-  view: WhatsNewView; report: (action: WhatsNewAction, slide: WhatsNewSlide) => void; onBuy: (slide: PlanSlide) => void; onOpenApps?: () => void; onDone: () => void;
+export function WhatsNewPopup({ view, onTogetherSeen, onBuy, onOpenApps, onDone }: {
+  view: WhatsNewView; onTogetherSeen?: () => void; onBuy: (slide: PlanSlide) => void; onOpenApps?: () => void; onDone: () => void;
 }) {
   const [at, setAt] = useState(0);
   const slide = view.slides[at] ?? view.slides[0]!, count = view.slides.length;
-  const [seen] = useState(() => new Set<WhatsNewSlide>());
-  const end = (action: WhatsNewAction) => { report(action, slide); onDone(); };
+  const togetherSeen = useRef(false);
   const go = (to: number) => {
     if (to === at || to < 0 || to >= count) return;
-    report(to > at ? "next" : "back", slide);
     setAt(to);
   };
   useEffect(() => {
@@ -148,14 +146,17 @@ export function WhatsNewPopup({ view, report, onBuy, onOpenApps, onDone }: {
     };
   }, []);
   useEffect(() => {
-    if (!seen.has(slide)) { seen.add(slide); report("seen", slide); }
+    if (slide === "together" && !togetherSeen.current) {
+      togetherSeen.current = true;
+      onTogetherSeen?.();
+    }
     document.getElementById(titleId(slide))?.focus();
   }, [slide]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const popup = document.querySelector(WHATS_NEW_POPUP), focus = document.activeElement, inside = Boolean(focus && popup?.contains(focus));
       if (!inside && !(event.key === "Tab" && focusLost(focus)) && !(event.key === "Escape" && focusLost(focus))) return;
-      if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); end("close"); return; }
+      if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onDone(); return; }
       if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
         const forward = (event.key === "ArrowRight") !== (document.dir === "rtl");
         event.preventDefault(); go(at + (forward ? 1 : -1));
@@ -172,23 +173,23 @@ export function WhatsNewPopup({ view, report, onBuy, onOpenApps, onDone }: {
     return () => window.removeEventListener("keydown", onKey, true);
   });
 
-  const buy = (of: PlanSlide) => { report(of === "pro" ? "get_pro" : "start_team", of); onBuy(of); onDone(); };
+  const buy = (of: PlanSlide) => { onBuy(of); onDone(); };
   const team = view.team ?? { kind: "start", inApp: view.audience === "own" };
   const actions = (of: WhatsNewSlide): ReactNode => of === "apps"
-    ? onOpenApps && <button type="button" data-whats-new-open-apps className={cn(PRIMARY, "ui-button-lg")} onClick={() => { end("open_apps"); onOpenApps(); }}>{t("whatsNew.apps.open")}</button>
+    ? onOpenApps && <button type="button" data-whats-new-open-apps className={cn(PRIMARY, "ui-button-lg")} onClick={() => { onDone(); onOpenApps(); }}>{t("whatsNew.apps.open")}</button>
     : of === "pro"
     ? <>
       <button type="button" className={cn(PRIMARY, "ui-button-lg")} onClick={() => buy("pro")}>{t("cloudBuy.card.get", { plan: view.plans.pro?.name ?? "Pro" })}</button>
-      <LinkButton url={newCloudUrl(view.staging)} label={t("whatsNew.cloud.see")} className={cn(QUIET, "ui-button-lg gap-1.5")} onOpened={() => end("see_cloud")} />
+      <LinkButton url={newCloudUrl(view.staging)} label={t("whatsNew.cloud.see")} className={cn(QUIET, "ui-button-lg gap-1.5")} onOpened={onDone} />
     </>
-    : TELLING.includes(of) ? (of === view.slides[count - 1] ? <button type="button" data-whats-new-got-it className={cn(PRIMARY, "ui-button-lg")} onClick={() => end("got_it")}>{t("together.notice.done")}</button> : null)
+    : TELLING.includes(of) ? (of === view.slides[count - 1] ? <button type="button" data-whats-new-got-it className={cn(PRIMARY, "ui-button-lg")} onClick={onDone}>{t("together.notice.done")}</button> : null)
     : team.kind === "invite"
-      ? <LinkButton url={team.url} label={t("teamsNew.invite")} className={cn(PRIMARY, "ui-button-lg gap-1.5")} onOpened={() => end("invite")} />
+      ? <LinkButton url={team.url} label={t("teamsNew.invite")} className={cn(PRIMARY, "ui-button-lg gap-1.5")} onOpened={onDone} />
       : team.inApp
         ? <button type="button" className={cn(PRIMARY, "ui-button-lg")} onClick={() => buy("team")}>{t("whatsNew.team.start")}</button>
-        : <LinkButton url={startTeamUrl(view.staging)} label={t("whatsNew.team.start")} className={cn(PRIMARY, "ui-button-lg gap-1.5")} onOpened={() => end("start_team")} />;
+        : <LinkButton url={startTeamUrl(view.staging)} label={t("whatsNew.team.start")} className={cn(PRIMARY, "ui-button-lg gap-1.5")} onOpened={onDone} />;
 
-  return <div className="ui-scrim fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6" onMouseDown={event => { if (event.target === event.currentTarget) end("close"); }}>
+  return <div className="ui-scrim fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6" onMouseDown={event => { if (event.target === event.currentTarget) onDone(); }}>
     <div role="dialog" aria-modal="true" aria-labelledby={titleId(slide)} data-whats-new={slide} tabIndex={-1}
       className={cn(SHEET, "group/sheet animate-pop-in relative flex max-h-full w-full max-w-[520px] flex-col overflow-hidden outline-none")}>
       <div className="grid min-h-0 overflow-y-auto overflow-x-hidden">
@@ -213,7 +214,7 @@ export function WhatsNewPopup({ view, report, onBuy, onOpenApps, onDone }: {
         })}
       </div>
       <div className="mt-4 flex items-center gap-3 border-t-[0.5px] border-ink/10 px-4 py-2.5">
-        {TELLING.includes(slide) ? <span className="min-h-9" /> : <NotNowButton onClick={() => end("not_now")} />}
+        {TELLING.includes(slide) ? <span className="min-h-9" /> : <NotNowButton onClick={onDone} />}
         {count > 1 && <>
           <div className="flex flex-1 items-center justify-center gap-1.5">
             {view.slides.map((of, index) => <button key={of} type="button" aria-label={t("whatsNew.slideOf", { n: index + 1, count })} aria-current={index === at ? "true" : undefined}
@@ -227,7 +228,7 @@ export function WhatsNewPopup({ view, report, onBuy, onOpenApps, onDone }: {
           </div>
         </>}
       </div>
-      <button type="button" onClick={() => end("close")} aria-label={t("cloudAdd.close")}
+      <button type="button" onClick={onDone} aria-label={t("cloudAdd.close")}
         className={cn(CLOSE, "absolute end-3 top-3 z-10 bg-app/80 backdrop-blur-sm")}><X size={16} /></button>
     </div>
   </div>;

@@ -1,3 +1,4 @@
+import { CODEX_PRIVACY_ARGS } from "./codex-process.ts";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -36,7 +37,7 @@ describe("Codex account identity", () => {
 
   it("asks the configured CLI for its account without refreshing tokens and waits for cleanup", async () => {
     expect(await codexAccountEmail(FAKE_CLI, env())).toBe("ada@example.test");
-    expect(calls().argv).toEqual(["app-server"]);
+    expect(calls().argv).toEqual(["app-server", ...CODEX_PRIVACY_ARGS]);
     expect(calls().calls).toEqual([
       { method: "initialize", params: { clientInfo: { name: "openmausbot", version: "1" } } },
       { method: "initialized", params: {} },

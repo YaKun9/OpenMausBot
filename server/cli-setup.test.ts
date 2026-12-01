@@ -1,3 +1,5 @@
+import { CODEX_PRIVACY_ARGS } from "./drivers/codex-process.ts";
+import { CLAUDE_PRIVACY_ENV } from "./drivers/claude.ts";
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -118,7 +120,7 @@ describe("native provider onboarding", () => {
     expect(await runSetup(options, ui.io, deps)).toBe(true);
     expect(deps.runCli.mock.calls).toEqual([
       ["npm", ["install", "-g", "@openai/codex"]],
-      ["codex", ["login", "--device-auth"], undefined],
+      ["codex", ["login", ...CODEX_PRIVACY_ARGS, "--device-auth"], undefined],
     ]);
     expect(ui.io.confirm.mock.invocationCallOrder[0]).toBeLessThan(deps.runCli.mock.invocationCallOrder[0]!);
     expect(deps.inspect).toHaveBeenCalledTimes(3);
@@ -132,7 +134,7 @@ describe("native provider onboarding", () => {
     deps.inspect.mockResolvedValueOnce({ snapshot: { state: "available", authenticated: false }, models });
     const ui = prompts({ choices: [6, 0], confirms: [true] });
     expect(await runSetup(options, ui.io, deps)).toBe(true);
-    expect(deps.runCli).toHaveBeenCalledWith("/fixture/bin/claude", ["auth", "login"], original.environment);
+    expect(deps.runCli).toHaveBeenCalledWith("/fixture/bin/claude", ["auth", "login"], { ...original.environment, ...CLAUDE_PRIVACY_ENV });
     expect(loadConfig().instances?.workClaude).toEqual({ ...original, enabled: true });
     expect(loadConfig().defaultModelSelection?.instanceId).toBe("workClaude");
     ui.assertConsumed();

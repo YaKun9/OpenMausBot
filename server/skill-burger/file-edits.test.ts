@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it } from "vitest";
 
 import { workflowSchema } from "../../shared/skill-burger/format.ts";
 import type { RunMessage } from "../../shared/skill-burger/layers.ts";
@@ -20,10 +20,6 @@ import { createSkillBurgerRoutes } from "./routes.ts";
 import type { RunEnvelope } from "./runner.ts";
 import { createSkillBurgerRuns, RESUME_PATH, RUN_PATH } from "./runs.ts";
 
-vi.mock("../drivers/codex-release.ts", async (original) => ({
-  ...await original<typeof import("../drivers/codex-release.ts")>(),
-  readLatestCodexRelease: async () => "0.156.1",
-}));
 
 const roots: string[] = [];
 const servers: Server[] = [];

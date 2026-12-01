@@ -524,6 +524,13 @@
           },
           "live": {
             "type": "boolean"
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "public",
+              "owner"
+            ]
           }
         },
         "required": [
@@ -1039,27 +1046,6 @@
         },
         "required": [
           "message"
-        ]
-      }
-    },
-    {
-      "name": "report_bug",
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "went_wrong": {
-            "type": "string"
-          },
-          "you_saw": {
-            "type": "string"
-          },
-          "steps": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "went_wrong"
         ]
       }
     },

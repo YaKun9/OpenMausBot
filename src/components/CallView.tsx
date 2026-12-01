@@ -23,7 +23,6 @@ import { LiveKeyNeeded } from "./LiveKeyNeeded";
 import { liveLineHeldElsewhere } from "./LiveCallBar";
 import { isRoutineApproval, isSkillApproval, pendingApprovals, spokenApprovalPrompt } from "./PendingApproval";
 import { titledCard } from "./ApprovalCard";
-import { callStarted } from "@/lib/product-events";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { callCapabilityHelp, type CallCapabilityHelp } from "@/lib/call-capability";
 import { onCallStartRequest } from "@/lib/call-start-request";
@@ -31,6 +30,7 @@ import { CALL_ENDPOINT_MS, callSpeechEndNote, listensHere, missingListenKey, spe
 import { VoiceSetupDialog } from "./lazy-screens";
 import { openBotSettings } from "./bot-panel/panel-link";
 import { MENU_SHEET } from "./menu-recipe";
+import { DismissWarning } from "./DismissWarning";
 
 type Phase = "listening" | "sending" | "working" | "speaking";
 
@@ -52,7 +52,6 @@ function liveStartOf(botId: string): { request: number; waiting: number } {
 /** `inverse` (phone composer): a round ink-coloured button with an app-coloured glyph: white on Midnight, dark on Meadow. */
 /** `modeMenu: false` drops the call-mode chevron beside the button, for a composer whose + menu offers the modes. */
 export function CallButton({ bot, placement = "header", fill, ink, inverse, modeMenu }: { bot: Bot; placement?: CallButtonPlacement; fill?: string; ink?: string; inverse?: boolean; modeMenu?: boolean }) {
-  const { state } = useStore();
   return (
     <CallTargetButton
       placement={placement}
@@ -63,11 +62,11 @@ export function CallButton({ bot, placement = "header", fill, ink, inverse, mode
       targetId={bot.id}
       targetName={bot.name}
       threadId={bot.threadId}
+      liveOverride={bot.liveOverride?.provider}
       voices={[bot.voice]}
       setupBotId={bot.id}
       requireExplicitVoices={false}
       liveCapable
-      onStart={(mode) => callStarted(state.instances, bot.modelSelection?.instanceId, mode)}
     />
   );
 }
@@ -76,11 +75,11 @@ export function CallTargetButton({
   targetId,
   targetName,
   threadId,
+  liveOverride,
   voices,
   setupBotId,
   requireExplicitVoices,
   liveCapable = false,
-  onStart,
   placement = "header",
   fill,
   ink = "#ffffff",
@@ -95,13 +94,13 @@ export function CallTargetButton({
   targetId: string;
   targetName: string;
   threadId?: string;
+  liveOverride?: NonNullable<Bot["liveOverride"]>["provider"];
   voices: Array<string | undefined>;
   setupBotId?: string;
   requireExplicitVoices: boolean;
   liveCapable?: boolean;
-  onStart: (mode: CallMode) => void;
 }) {
-  const { state, dispatch } = useStore();
+  const { state, dispatch, flushBotPatches } = useStore();
   const showThreads = useShowThreads();
   const { capabilities, ready: capabilitiesReady } = useDesktopCapabilities();
   const media = useLiveMedia();
@@ -193,27 +192,33 @@ export function CallTargetButton({
   const start = (next: CallMode) => {
     setHelpOpen(false);
     setMenuOpen(false);
+    for (const [other, start] of liveStarts) {
+      if (other !== targetId) {
+        start.request++;
+        liveStarts.delete(other);
+      }
+    }
     const pending = liveStartOf(targetId);
     if (next === "live" && pending.waiting && pending.waiting === pending.request) return;
     const request = ++pending.request;
     if (next === "live" && liveThreadId !== undefined) {
-      onStart("live");
-      const live = (thread: string) => {
+      const live = async (thread: string) => {
+        const saved = await flushBotPatches?.(targetId);
         if (pending.waiting === request) pending.waiting = 0;
-        if (pending.request === request) void startLiveCall({ botId: targetId, threadId: thread, provider: state.config?.live?.provider });
+        const provider = (saved ? saved.liveOverride?.provider : liveOverride) ?? state.config?.live?.provider;
+        if (pending.request === request) void startLiveCall({ botId: targetId, threadId: thread, provider });
       };
+      pending.waiting = request;
       if (isNewChatThread(liveThreadId)) {
-        pending.waiting = request;
         const failed = () => { if (pending.waiting === request) pending.waiting = 0; };
         dispatch({ type: "makeNewChat", botId: targetId, threadId: liveThreadId, onMade: live, onError: failed });
-      } else live(liveThreadId);
+      } else void live(liveThreadId);
       return;
     }
     if (!turnsReady) {
       setHelpOpen(true);
       return;
     }
-    onStart("turns");
     startCall(targetId);
   };
 
@@ -257,7 +262,7 @@ export function CallTargetButton({
 
   if (lineHeldElsewhere) return null;
   return (
-    <div ref={rootRef} className="relative flex items-center gap-0.5">
+    <div ref={rootRef} data-call-root={placement} className="relative flex items-center gap-0.5">
       <button
         ref={buttonRef}
         disabled={liveElsewhere || (onLiveCall && media.phase === "ending")}
@@ -359,7 +364,7 @@ export function CallTargetButton({
           id={keyId}
           className={cn("animate-pop-in absolute right-0 z-30 max-h-[calc(100dvh-80px)] w-[340px] max-w-[90vw] overflow-y-auto overscroll-contain rounded-xl shadow-2xl", composer ? "bottom-full mb-1.5" : "top-full mt-1.5")}
         >
-          <LiveKeyNeeded />
+          <LiveKeyNeeded override={liveOverride} />
         </div>
       )}
 
@@ -380,7 +385,7 @@ export function CallTargetButton({
                 start("live");
               }}
               className="mt-2.5 mr-2 rounded-lg border border-hairline px-3 py-1.5 text-[12px] font-medium text-ink hover:bg-raised"
-              title={callModeHint("live", { cloudHome })}
+              title={callModeHint("live", { cloudHome, config: state.config })}
             >
               {t("call.live.startInstead")}
             </button>
@@ -503,6 +508,8 @@ function Call({ bot }: { bot: Bot }) {
   const [phase, setPhase] = useState<Phase>(initialPhase);
   const [heard, setHeard] = useState("");
   const [note, setNote] = useState<string | null>(null);
+  // The × hides this note's words only; "Try microphone" stays, since the call has stopped listening.
+  const [dismissedNote, setDismissedNote] = useState<string | null>(null);
   const pushToTalk = usePushToTalk(bot.id, bridge, phase === "listening", () => {
     setNote(t("call.turns.pushToTalkFailed"));
   });
@@ -558,6 +565,8 @@ function Call({ bot }: { bot: Bot }) {
     });
   }, [bridge, bot.id, move]);
 
+  const playbackRate = useRef(bot.voicePlaybackRate ?? state.config?.tts?.playbackRate ?? 1);
+  playbackRate.current = bot.voicePlaybackRate ?? state.config?.tts?.playbackRate ?? 1;
   const say = useCallback(
     async (text: string) => {
       if (!alive.current || currentCall() !== bot.id) return false;
@@ -566,7 +575,7 @@ function Call({ bot }: { bot: Bot }) {
       // mic.
       move("speaking");
       hush();
-      await speaker.speak(text, { botId: bot.id, voiceId: bot.voice });
+      await speaker.speak(text, { botId: bot.id, voiceId: bot.voice, playbackRate: playbackRate.current });
       return alive.current && currentCall() === bot.id && sayGeneration.current === mine;
     },
     [bot.id, bot.voice, hush, move],
@@ -833,7 +842,7 @@ function Call({ bot }: { bot: Bot }) {
 
       {note && (
         <div className="flex max-w-[460px] flex-col items-center gap-2 text-center text-[13px] text-warning">
-          <span>{note}</span>
+          {note !== dismissedNote && <span className="flex items-start gap-1.5"><span className="min-w-0 break-words">{note}</span><DismissWarning onDismiss={() => setDismissedNote(note)} /></span>}
           <button
             onClick={listen}
             className="rounded-full border border-warning/40 px-3 py-1.5 text-[12px] hover:bg-warning/10"

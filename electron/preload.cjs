@@ -92,22 +92,12 @@ if (typeof window !== "undefined") {
 }
 /** A page's typed array can arrive from another realm, where `instanceof Uint8Array` is false. */
 const iconBytes = (value) => (ArrayBuffer.isView(value) ? new Uint8Array(value.buffer, value.byteOffset, value.byteLength) : undefined);
-const REMOTE_SAFE = new Set(["platform", "app", "getCapabilities", "onCapabilitiesChanged", "applySkin", "setUnreadCount", "permStatus", "workspaces", "rail", "cloudSendPage", "placesTogether", "desktopNotices", "desktopNotifications", "desktopAnalytics", "desktopLanguage", "updatesConsent", "windowControls", "onOpenAppSettings", "windowFrame", "softwareRendering", "appUpdate", "lendComputer"]);
+const REMOTE_SAFE = new Set(["platform", "app", "getCapabilities", "onCapabilitiesChanged", "applySkin", "setUnreadCount", "permStatus", "workspaces", "rail", "cloudSendPage", "placesTogether", "desktopNotices", "desktopNotifications", "desktopLanguage", "updatesConsent", "windowControls", "onOpenAppSettings", "windowFrame", "softwareRendering", "lendComputer"]);
 /** My Cloud's own page once it is the person's home (main checks the sender again): it is this app's page then. */
 const HOME_PAGE = ["home", "onChatLink", "localApps", "onPackageInstall", "exportDiagnostics", "openLogsFolder", "openAtLogin", "callActive"];
-function updaterOffered() {
-  try { return ipcRenderer.sendSync("update:offered") === true; } catch { return false; }
-}
 function homePage() {
   try { return ipcRenderer.sendSync("home:page") === true; } catch { return false; }
 }
-function reloadedForUpdate() {
-  try { return ipcRenderer.sendSync("home:updating") === true; } catch { return false; }
-}
-function savedAnalyticsChoice() {
-  try { const saved = ipcRenderer.sendSync("desktop-analytics:read"); return typeof saved === "boolean" ? saved : null; } catch { return null; }
-}
-let analyticsChoice;
 function savedLanguageChoice() {
   try { const saved = ipcRenderer.sendSync("desktop-language:read"); return typeof saved === "string" ? saved : null; } catch { return null; }
 }
@@ -119,7 +109,7 @@ ipcRenderer.on("desktop-language:changed", (_event, language) => {
   for (const listener of languageListeners) listener(language);
 });
 const onHomePage = !isLocalPage && homePage();
-const remoteKeys = isLocalPage ? REMOTE_SAFE : new Set([...REMOTE_SAFE, ...(updaterOffered() ? ["updater"] : []), ...(onHomePage ? HOME_PAGE : [])]);
+const remoteKeys = isLocalPage ? REMOTE_SAFE : new Set([...REMOTE_SAFE, ...(onHomePage ? HOME_PAGE : [])]);
 
 // Keep in parity with shared/workspace-backup-client.ts (a sandboxed preload cannot import it).
 const COMPANY_BACKUP_CLIENT_KEYS = [
@@ -127,7 +117,7 @@ const COMPANY_BACKUP_CLIENT_KEYS = [
   "omb-skin", "omb-show-threads", "omb-show-run-card", "omb-send-key", "omb-color-user-bubbles", "omb-chat-width", "openmausbot.sidebarDensity",
   "openmausbot.sidebarToolsLayout",
   "openmausbot.sidebarCollapsedSections.v1", "openmausbot.sidebarSectionOrder.v1",
-  "omb-analytics-opt-out", "openmausbot.remote-voice.v1",
+  "openmausbot.remote-voice.v1",
 ];
 if (isLocalPage && !desktopRemoteClient && process.argv.includes("--omb-company-desktop=1")) {
   ipcRenderer.on("company-backups:collect-client-state", (_event, request) => {
@@ -436,12 +426,13 @@ const bridge = {
     import: (input) => ipcRenderer.invoke("browser-cookies:import", input),
   },
   pickFolder: (current) => ipcRenderer.invoke("desktop:pick-folder", current),
+  pickSkillFolder: () => ipcRenderer.invoke("desktop:pick-skill-folder"),
   exportDiagnostics: () => ipcRenderer.invoke("desktop:export-diagnostics"),
   saveFile: (filePath) => invokeWithPlainError("desktop:save-file", filePath),
   revealInFolder: (filePath) => ipcRenderer.invoke("desktop:reveal-file", filePath),
   openFolder: (folderPath) => ipcRenderer.invoke("desktop:open-folder", folderPath),
   openHtmlInBrowser: (source, name) => invokeWithPlainError("desktop:open-html", source, name),
-  // This app's own logs folder (server.log, desktop-crashes.log, updater.log); the page names no path.
+  // This app's own logs folder (server.log, desktop-crashes.log); the page names no path.
   openLogsFolder: () => ipcRenderer.invoke("desktop:open-logs"),
   alwaysOnHome: {
     state: () => ipcRenderer.invoke("always-on-home:state"),
@@ -457,42 +448,6 @@ const bridge = {
   credentialStore: {
     unreadable: () => ipcRenderer.invoke("credential-store:unreadable"),
     reset: () => ipcRenderer.invoke("credential-store:reset"),
-  },
-
-  // A server's page from the Server menu, once that server is newer than this app, asks for this app's own update from
-  // the person's click. It learns only what was done; main asks in a dialog of its own before anything restarts.
-  appUpdate: {
-    request: () => navigator.userActivation?.isActive === true
-      ? ipcRenderer.invoke("update:for-server-page") : Promise.reject(new Error("Choose Update app.")),
-  },
-
-  updater: {
-    check: () => ipcRenderer.invoke("update:check"),
-    install: () => isLocalPage || navigator.userActivation?.isActive === true
-      ? ipcRenderer.invoke("update:install") : Promise.reject(new Error("Choose Restart to update.")),
-    seen: () => ipcRenderer.invoke("update:seen"),
-    onState: (cb) => {
-      ipcRenderer
-        .invoke("update:get-state")
-        .then((s) => cb(s))
-        .catch(() => {});
-      const handler = (_event, s) => cb(s);
-      ipcRenderer.on("update:state", handler);
-      return () => ipcRenderer.removeListener("update:state", handler);
-    },
-  },
-
-  /** Update all on Settings → Devices: this app's own page only (never REMOTE_SAFE; main checks the sender again). */
-  updateAll: {
-    survey: (fresh) => ipcRenderer.invoke("update-all:survey", fresh === true),
-    start: (ids, withApp) => ipcRenderer.invoke("update-all:start", ids, withApp === true),
-    retry: (id) => ipcRenderer.invoke("update-all:retry", id),
-    onState: (cb) => {
-      ipcRenderer.invoke("update-all:state").then((view) => cb(view)).catch(() => {});
-      const handler = (_event, view) => cb(view);
-      ipcRenderer.on("update-all:state", handler);
-      return () => ipcRenderer.removeListener("update-all:state", handler);
-    },
   },
 
   /** Saved apps as launchers on this computer: this app's own page only (never REMOTE_SAFE; main checks the sender
@@ -681,7 +636,6 @@ const bridge = {
     // comes to the front.
     retry: pressed => ipcRenderer.invoke("home:retry", pressed === true),
     remove: () => ipcRenderer.invoke("home:remove"),
-    updating: onHomePage && reloadedForUpdate(),
     // My Cloud's own page, while its live stream is down: what the Admin says has it down (an update, resize, move...), or null.
     operation: onHomePage ? () => ipcRenderer.invoke("home:operation") : undefined,
   },
@@ -714,13 +668,6 @@ const bridge = {
       }
       return () => notificationOpenListeners.delete(cb);
     },
-  },
-  desktopAnalytics: {
-    enabled: () => {
-      if (analyticsChoice === undefined) analyticsChoice = savedAnalyticsChoice();
-      return analyticsChoice;
-    },
-    ...(isLocalPage ? { set: enabled => { analyticsChoice = enabled === true; return ipcRenderer.invoke("desktop-analytics:set", analyticsChoice); } } : {}),
   },
   desktopLanguage: {
     choice: () => {

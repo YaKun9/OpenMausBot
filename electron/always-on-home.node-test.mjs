@@ -16,7 +16,7 @@ function simpleLogin(world, available = true) {
   };
 }
 
-function fixture(t, { login = false, battery = false, available = true, updates = "by-itself", platform = "darwin" } = {}) {
+function fixture(t, { login = false, battery = false, available = true, platform = "darwin" } = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), "omb-always-on-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const world = { login, battery, chose: [], held: new Set(), started: [], nextId: 1 };
@@ -27,7 +27,7 @@ function fixture(t, { login = false, battery = false, available = true, updates 
     isStarted: (id) => world.held.has(id),
   };
   const file = path.join(dir, "always-on-home.json");
-  const make = () => createAlwaysOnHome({ file, loginItem, blocker, isOnBattery: () => world.battery, updates: () => updates, platform, lookMs: 3_600_000 });
+  const make = () => createAlwaysOnHome({ file, loginItem, blocker, isOnBattery: () => world.battery, platform, lookMs: 3_600_000 });
   return { world, file, make, home: make() };
 }
 
@@ -38,11 +38,11 @@ test("the saved switch reads only its own shape; anything else is off", () => {
   assert.deepEqual(parseAlwaysOn({ v: 1, on: true, addedLogin: true }), { v: 1, on: true, addedLogin: true });
 });
 
-test("on: opens at login, holds the computer awake on power, and says how updates arrive", (t) => {
+test("on: opens at login, holds the computer awake on power, and releases idle sleep", (t) => {
   const f = fixture(t);
-  assert.deepEqual(f.home.state(), { available: true, on: false, platform: "darwin", openAtLogin: false, awake: "off", updates: "by-itself" });
+  assert.deepEqual(f.home.state(), { available: true, on: false, platform: "darwin", openAtLogin: false, awake: "off" });
   const state = f.home.set(true);
-  assert.deepEqual(state, { available: true, on: true, platform: "darwin", openAtLogin: true, awake: "holding", updates: "by-itself" });
+  assert.deepEqual(state, { available: true, on: true, platform: "darwin", openAtLogin: true, awake: "holding" });
   assert.deepEqual(f.world.chose, [true]);
   assert.deepEqual(f.world.started, [ALWAYS_ON_BLOCKER]);
   assert.equal(f.home.holding(), true);
@@ -107,9 +107,9 @@ test("a damaged file reads as off, and a failing login item still saves the choi
   home.stop();
 });
 
-test("an updater that names no way reads as none", (t) => {
-  const f = fixture(t, { updates: "sideways", available: false, platform: "linux" });
-  assert.deepEqual(f.home.state(), { available: false, on: false, platform: "linux", openAtLogin: false, awake: "off", updates: "none" });
+test("login item availability is reported on Linux", (t) => {
+  const f = fixture(t, { available: false, platform: "linux" });
+  assert.deepEqual(f.home.state(), { available: false, on: false, platform: "linux", openAtLogin: false, awake: "off" });
 });
 
 test("Settings' channels go through main's guard, and set takes only true as on", async (t) => {

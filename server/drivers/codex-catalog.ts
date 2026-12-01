@@ -1,5 +1,6 @@
 // Codex model catalog: official ChatGPT rows stay in the main picker; everything wired in ~/.codex is
 // tagged `custom`. `codex app-server` thread/start takes `model` and `modelProvider` separately.
+import { codexLaunch } from "./codex-process.ts";
 import { readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
@@ -122,7 +123,7 @@ export function readCodexAppServerModelCatalog(
   timeoutMs = 8_000,
 ): Promise<ModelCatalog | null> {
   return new Promise((resolve) => {
-    const child = spawnCli(cli, ["app-server"], {
+    const child = spawnCli(...codexLaunch(cli, ["app-server"]), {
       cwd: homedir(),
       env,
       stdio: ["pipe", "pipe", "pipe"],

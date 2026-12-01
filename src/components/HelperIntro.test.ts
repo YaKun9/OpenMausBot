@@ -38,8 +38,6 @@ vi.mock("./onboarding/ConnectAi", async () => {
   return { ConnectAiDialog: ({ onClose }: { onClose: () => void }) => h("div", { "data-connect-ai": "", onClick: onClose }) };
 });
 vi.mock("./onboarding/welcome-ai", () => ({ useWelcomeAi: () => null }));
-const analytics = vi.hoisted(() => ({ track: vi.fn() }));
-vi.mock("@/lib/analytics", () => analytics);
 vi.mock("@/lib/setup-import", () => ({
   localSetupImport: () => f.local,
   setupImportApi: {},
@@ -77,7 +75,6 @@ beforeEach(() => {
   setLocale("en");
   f.dispatch.mockReset();
   f.detect.mockReset();
-  analytics.track.mockReset();
   f.advanced = false;
   f.local = false;
   f.reduced = false;

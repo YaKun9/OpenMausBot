@@ -26,8 +26,7 @@ No personal provider account, real credentials, or user workspace is used.
 4. The video is initially unloaded. Load it explicitly, use the native play
    control, verify playback, then close the preview. No autoplay. This is a
    message-authorized local file, not a direct filesystem URL in the browser.
-5. Open Settings: search has focus. General uses aligned language/analytics
-   rows; Appearance retains the existing skins and flattens simple switches.
+5. Open Settings: search has focus. General shows the language setting; Appearance retains the existing skins and flattens simple switches.
    Search for Appearance, press Escape to clear search, then Escape to close.
    New or share displays the actual platform shortcut next to New bot.
 6. Check 1280×900 and 390×844, in Midnight and Atelier. Controls must remain

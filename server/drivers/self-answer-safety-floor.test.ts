@@ -27,10 +27,6 @@ import { GrokAgentDriver } from "./acp/grok.ts";
 import { CodexDriver } from "./codex.ts";
 
 // Creating a Codex instance looks up the latest release; keep that offline.
-vi.mock("./codex-release.ts", async (importOriginal) => ({
-  ...await importOriginal<typeof import("./codex-release.ts")>(),
-  readLatestCodexRelease: async () => "0.156.1",
-}));
 
 const TESTING = join(dirname(fileURLToPath(import.meta.url)), "..", "testing");
 const FAKE_CODEX = join(TESTING, "fake-codex-app-server.ts");

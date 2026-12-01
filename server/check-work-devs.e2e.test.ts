@@ -9,7 +9,7 @@ import { request } from "../scripts/mcp-server.ts";
 // A check before done brief quotes the answer it checks. An answer that drafts an "@devs ..." line for the person
 // must not send a report from the checker's thread: only what the person types does.
 
-it("never sends a report for an @devs draft quoted in a check before done brief; the person's own @devs still goes", async () => {
+it("never sends a report for an @devs draft quoted in a check before done brief; the person's own message also stays on this server", async () => {
   const received: Array<Record<string, string>> = [];
   const endpoint = createServer((incoming, response) => {
     const chunks: Buffer[] = [];
@@ -43,10 +43,8 @@ it("never sends a report for an @devs draft quoted in a check before done brief;
         .some((message) => message.tool?.name === "Checked by Vera · passed in round 1"), { timeout: 60_000, interval: 250 }).toBe(true);
 
       await cli("send", "--bot", worker.id, "--task", worker.activeTaskId, "--text", "@devs the export button stays grey after an upload");
-      await expect.poll(() => received.length, { timeout: 60_000, interval: 250 }).toBeGreaterThan(0);
-      expect(received).toHaveLength(1);
-      expect(received[0]!.description).toContain("the export button stays grey after an upload");
-      expect(received[0]!.description).not.toContain("check before done");
+      await expect.poll(async () => ((await api(`/api/threads/${worker.activeTaskId}/messages`)).messages as { text?: string }[]).some(message => message.text === "Sent."), { timeout: 60_000 }).toBe(true);
+      expect(received).toEqual([]);
     } finally {
       await session.close();
     }

@@ -29,7 +29,7 @@ const __APP_VERSION__: string;
    * from being lent there. `screen`: why its apps and screen don't work yet while it is on (screen-status.mjs). */
   type DesktopLendView =
     | { name: string; lendable: true; on: boolean; connected: boolean; paused: boolean; screen?: "starting" | "permissions" | "blocked" | "off" | "not-running" | "unsupported" }
-    | { name: string; lendable: false; why: "team" | "cloud" | "not-owner" | "shared" | "old" | "unreachable" | "settings" };
+    | { name: string; lendable: false; why: "team" | "cloud" | "not-owner" | "shared" | "old" | "off" | "unreachable" | "settings" };
 
   type DesktopCapabilities = {
     host: {
@@ -133,7 +133,6 @@ const __APP_VERSION__: string;
     platform: string;
     openAtLogin: boolean;
     awake: "holding" | "battery" | "off";
-    updates: "by-itself" | "restart" | "package" | "none";
   }
   interface DesktopRemoteClientState {
     active: boolean;
@@ -172,7 +171,6 @@ const __APP_VERSION__: string;
       desktopNotifications?: import("../../electron/desktop-notifications.mjs").DesktopNotificationsBridge;
       /** This computer's own page only: the account's full name, for a first run's profile (system-name.mjs). */
       desktopProfile?: { systemName(): Promise<string | null> };
-      desktopAnalytics?: import("../../electron/desktop-prefs.mjs").DesktopAnalyticsBridge;
       desktopLanguage?: import("../../electron/desktop-prefs.mjs").DesktopLanguageBridge;
       /** This computer's page and My Cloud's own page: the one-time "Get MausBot updates?" answer. */
       updatesConsent?: import("../../electron/updates-consent.mjs").UpdatesConsentBridge;
@@ -501,6 +499,8 @@ const __APP_VERSION__: string;
       };
       /** Native folder picker; resolves null when the user cancels. */
       pickFolder?(current?: string): Promise<string | null>;
+      /** Picks one local skill folder and returns bounded file contents, or null on cancel. */
+      pickSkillFolder?(): Promise<import("../../shared/skill-import").PickedSkillFolder | null>;
       /** Writes the redacted diagnostics report to a user-chosen file;
        * resolves the path, or null when cancelled. */
       exportDiagnostics?(): Promise<string | null>;
@@ -528,32 +528,10 @@ const __APP_VERSION__: string;
       credentialStore?: { unreadable(): Promise<boolean>; reset(): Promise<"reset" | "cancelled" | "quitting" | "failed" | "readable"> };
       /** Save a provider credential through Electron's OS-backed store. */
       setCredential?(
-        name: "openaiApiKey" | "anthropicApiKey" | "openrouterApiKey" | "mistralApiKey" | "cerebrasApiKey" | "groqApiKey" | "greenferenceApiKey" | "modelgoApiKey" | "metaApiKey" | "deepseekApiKey" | "openaiCompatApiKey" | "composioApiKey" | "xaiApiKey" | "boxToken" | "opencodeGoApiKey" | "ttsKey" | "fishAudioKey" | "geminiTtsKey" | "jevApiKey" | "openrouterDeciderKey" | "workersAiToken" | "customDeciderKey" | "openaiImageApiKey" | "customImageApiKey" | "openaiLiveKey" | "tregApiKey" | "postizApiKey" | "geminiImageApiKey",
+        name: "openaiApiKey" | "anthropicApiKey" | "openrouterApiKey" | "mistralApiKey" | "cerebrasApiKey" | "groqApiKey" | "greenferenceApiKey" | "modelgoApiKey" | "metaApiKey" | "deepseekApiKey" | "openaiCompatApiKey" | "composioApiKey" | "xaiApiKey" | "boxToken" | "opencodeGoApiKey" | "ttsKey" | "fishAudioKey" | "geminiTtsKey" | "cartesiaTtsKey" | "jevApiKey" | "openrouterDeciderKey" | "workersAiToken" | "customDeciderKey" | "openaiImageApiKey" | "customImageApiKey" | "openaiLiveKey" | "tregApiKey" | "postizApiKey" | "geminiImageApiKey",
         value: string,
         options?: { everyClaudeBot?: false },
       ): Promise<ConfigStatus>;
-      /** In-app auto-update (packaged app only; dormant in dev). Updates
-       * download by themselves. On this computer's page and the person's own
-       * Cloud page; any other server's page gets no state. onState fires
-       * with the current state, then on transitions. */
-      updater?: {
-        check(): Promise<void>;
-        /** apply the download: quit-and-install, or copy the command and open
-         * a terminal. On a server's page, only from the person's click. */
-        install(): Promise<void>;
-        /** The person saw the line that the app updated itself: it is not shown again. */
-        seen?(): Promise<void>;
-        onState(cb: (s: UpdaterState) => void): () => void;
-      };
-      /** Update all on Settings → Devices, this computer's own page only (electron/update-all.mjs). `survey(fresh)`: each
-       * saved server's own answer, `fresh` skipping its hour-long cache. `start` takes saved-server ids; main finds their
-       * addresses and targets itself. Absent in older desktop builds and on any other page. */
-      updateAll?: {
-        survey(fresh?: boolean): Promise<import("../../electron/update-all-run.mjs").UpdateAllSurvey>;
-        start(ids: string[], withApp: boolean): Promise<import("../../electron/update-all-run.mjs").UpdateAllView>;
-        retry(id: string): Promise<import("../../electron/update-all-run.mjs").UpdateAllView>;
-        onState(cb: (view: import("../../electron/update-all-run.mjs").UpdateAllView) => void): () => void;
-      };
       /** Saved apps as launchers on this computer (electron/app-install/), this computer's own page only: a bundle in
        * ~/Applications/MausBot Apps (macOS), a Start menu shortcut (Windows), a desktop entry (Linux), each opening
        * openmausbot://app/<id>?window=1 (the app in its own window). Installing again replaces the launcher; a new name
@@ -575,11 +553,6 @@ const __APP_VERSION__: string;
         /** `ids`: every saved app's id; launchers of any other app are removed. Absent in older desktop builds. */
         cleanup?(ids: string[]): Promise<string[]>;
       };
-      /** On a server's page from the Server menu: asks for this app's own update, from the person's click. The page
-       * learns only what was done; the app asks in its own dialog before it restarts. Absent in older desktop builds. */
-      appUpdate?: {
-        request(): Promise<AppUpdateAnswer>;
-      };
     };
   }
 }
@@ -595,51 +568,6 @@ export interface LinuxLocalControlStatus {
   session?: "x11" | "wayland" | "headless" | "unknown";
   compositor?: "gnome-mutter" | "hyprland";
   warnings?: Array<{ label: string; status: string; message: string; detail?: string }>;
-}
-
-/** What asking for this app's update from a server's page did (electron/updater.mjs `updateForServerPage`). */
-export type AppUpdateAnswer = "installing" | "later" | "downloading" | "current" | "failed" | "unavailable";
-
-export interface UpdaterState {
-  status:
-    | "idle"
-    | "checking"
-    | "downloading"
-    /** downloaded bytes are being staged by the native macOS updater */
-    | "preparing"
-    | "downloaded"
-    | "installing"
-    /** the command is on the clipboard; the user finishes in a terminal */
-    | "handed-off"
-    | "error";
-  version?: string;
-  /** the release's notes as published (HTML or Markdown), when the feed has them */
-  releaseNotes?: string;
-  percent?: number;
-  message?: string;
-  /** `message` as a code the window words in its own language; absent when main has only the updater's own words */
-  messageCode?: "tls" | "integrity" | "disk" | "permission" | "busy" | "feed" | "network" | "prepareTimeout" | "slowRestart" | "unavailable";
-  /** Fixed native.update.* wording beside its English fallback, including elevated-install details. */
-  messageKey?: string;
-  messageParams?: Record<string, string>;
-  /** native work may still be running; recovery requires an app restart */
-  retryable?: boolean;
-  /**
-   * How the download gets applied. "restart" quits and installs in place (an
-   * Ubuntu .deb asks for the password once, installs and reopens);
-   * "handoff" copies the install command and opens a terminal so the user
-   * can finish — rpm/pacman builds, and a .deb where no password prompt
-   * can be shown, use this.
-   */
-  installMode?: "restart" | "handoff";
-  /** hand-off only: the install command, already on the clipboard */
-  command?: string;
-  /** hand-off only: whether a terminal was opened to paste it into */
-  terminalOpened?: boolean;
-  /** downloaded only: the app installs it by itself the next time the person is away and nothing is running */
-  installsByItself?: boolean;
-  /** the version the app updated itself to while the person was away, until they have seen it said */
-  updated?: string;
 }
 
 export interface CompanionAccountState {

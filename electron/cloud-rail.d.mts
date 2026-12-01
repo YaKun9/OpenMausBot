@@ -39,8 +39,8 @@ export interface RailPlace {
   ownNetwork?: true;
   /** Signed in and reachable, but not connected to this app yet: a click shows how to connect it. */
   pairs?: true;
-  /** It runs an older release than the newest the Admin names: time to update it. */
-  update?: { version: string; latest: string };
+  /** Installed version reported by the signed-in server. */
+  version?: string;
   /** Its colour is changed from the rail (a right-click on its circle): the swatch it shows, and why only its admins or a
    * sign-in may change it, if so. None for a Cloud still being made. */
   paint?: { swatch: import("./cloud-list.mjs").CloudSwatch | null; locked?: "member" | "signed-out" };

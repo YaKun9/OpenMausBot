@@ -303,7 +303,7 @@ export function RemoteDesktopPanel({ bot }: { bot: Bot }) {
           className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-[13px] font-medium text-white hover:brightness-110 disabled:opacity-50"
         >
           {pending ? <Loader2 size={15} className="animate-spin" /> : <Monitor size={15} />}
-          {t(pending ? "settings.updates.opening" : "computer.takeControl")}
+          {t(pending ? "browser.panel.waking" : "computer.takeControl")}
         </button>
         {error && (
           <div role="alert" className="w-full rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-left text-[12px] text-danger">

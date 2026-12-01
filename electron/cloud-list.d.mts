@@ -25,7 +25,7 @@ export interface CloudListEntry {
   setup?: { step?: import("./cloud-home.mjs").CloudSetupStep; progress?: number };
   /** When the Admin last heard from it (ms). */
   lastSeenAt?: number;
-  /** The OpenMausBot version it runs, for an update reminder. */
+  /** The installed OpenMausBot version. */
   version?: string;
   /** Ended, stopped or with a payment problem, its files still kept: when they are deleted (ms). */
   deleteAfter?: number;
@@ -66,8 +66,6 @@ export declare function ownCloud(cloud: CloudListEntry | null | undefined): bool
  * another provider. */
 export declare function myCloudOf(state: unknown): { origin: string | null; id: string | null; formerOrigins: string[] } | null;
 export declare function signedInServers(clouds: CloudListEntry[] | null | undefined): CloudListEntry[];
-export declare function releaseVersion(value: unknown): string | null;
-export declare function olderRelease(version: unknown, latest: unknown): boolean;
 export declare function parseCloudList(input: unknown): CloudListEntry[] | null;
 export declare function otherOwnClouds(clouds: CloudListEntry[] | null | undefined): CloudListEntry[];
 export declare function cloudMachine(cloud: CloudListEntry | null | undefined): import("./cloud-home.mjs").CloudMachine | null;

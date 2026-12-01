@@ -1,15 +1,10 @@
-// What each app release brought, for the Announcements page: announcements/releases.json on main, delivered like the
-// announcement cards (server/announcements/feed.ts). Each release is a version, a date and a few titled sections of
-// short lines. A line is plain text with two marks only, **bold** and `code`; the app draws them itself, never as HTML,
-// and a line with a tag, a link or an address in it is refused. scripts/release-notes-feed.mjs turns a release's
-// Markdown notes into an entry with `releaseFromMarkdown`, which drops everything else.
+// Release entries contain plain text with bold and code spans, and ship with the app.
 import { z } from "zod";
 
 import { compareVersions } from "./announcements.ts";
 
 export const RELEASES_FILE = "announcements/releases.json";
 export const RELEASES_SCHEMA_FILE = "announcements/releases.schema.json";
-export const RELEASES_URL = `https://raw.githubusercontent.com/milind-soni/OpenMausBot/main/${RELEASES_FILE}`;
 
 /** The file keeps the newest this many releases; an install reads at most this many. */
 export const MAX_RELEASES = 20;

@@ -20,7 +20,7 @@ const companionState = (devices = 0, computers = false): CompanionState => ({
   routes: { wifi: { on: true, since: 1 }, relay: off, tailscale: computers ? { on: true, since: 1, name: "mini", computers: true } : off, https: off } as CompanionState["routes"],
 });
 const home = (over: Partial<AlwaysOnHomeState> = {}): AlwaysOnHomeState =>
-  ({ available: true, on: false, platform: "darwin", openAtLogin: false, awake: "off", updates: "by-itself", ...over });
+  ({ available: true, on: false, platform: "darwin", openAtLogin: false, awake: "off", ...over });
 
 let host: HTMLDivElement;
 let root: Root;
@@ -50,10 +50,10 @@ function render(state: CompanionState, { act = vi.fn<Act>(async () => state), on
 describe("what the switch says it did", () => {
   it("one line for each part, from main's own state", () => {
     expect(alwaysOnLines(home({ on: true, openAtLogin: true, awake: "holding" })).map((line) => [line.key, line.good])).toEqual([
-      ["alwaysOn.login.on", true], ["alwaysOn.awake.on", true], ["alwaysOn.updates.byItself", true], ["alwaysOn.windowClosed", true], ["alwaysOn.restarts", true],
+      ["alwaysOn.login.on", true], ["alwaysOn.awake.on", true], ["alwaysOn.windowClosed", true], ["alwaysOn.restarts", true],
     ]);
-    expect(alwaysOnLines(home({ on: true, awake: "battery", updates: "package", available: false })).map((line) => line.key)).toEqual([
-      "alwaysOn.login.unavailable", "alwaysOn.awake.battery", "alwaysOn.updates.package", "alwaysOn.windowClosed", "alwaysOn.restarts",
+    expect(alwaysOnLines(home({ on: true, awake: "battery", available: false })).map((line) => line.key)).toEqual([
+      "alwaysOn.login.unavailable", "alwaysOn.awake.battery", "alwaysOn.windowClosed", "alwaysOn.restarts",
     ]);
   });
 
@@ -96,7 +96,6 @@ describe("on the spare computer", () => {
     expect(set).toHaveBeenCalledWith(true);
     expect(text()).toContain("Opens at login");
     expect(text()).toContain("Stays awake while plugged in");
-    expect(text()).toContain("Installs updates by itself at a quiet moment. While its bots are busy, an update waits.");
     expect(text()).toContain("Starts its server again if it crashes");
     expect(text()).toContain("Keeps running when its window is closed");
     await vi.waitFor(() => expect($("[data-always-on-status]")?.textContent).toBe("Home is on · reachable from 2 devices"));
@@ -145,12 +144,11 @@ describe("on the spare computer", () => {
     expect(text()).toContain("Managed by Acme");
   });
 
-  it("on Windows the Mac's settings are left out, and a Linux package's updates say where they come from", async () => {
-    (globalThis as { ogb?: unknown }).ogb = { platform: "linux", alwaysOnHome: { state: async () => home({ on: true, platform: "linux", openAtLogin: true, awake: "holding", updates: "package" }), set: vi.fn() } };
+  it("the Mac's settings are left out on Linux", async () => {
+    (globalThis as { ogb?: unknown }).ogb = { platform: "linux", alwaysOnHome: { state: async () => home({ on: true, platform: "linux", openAtLogin: true, awake: "holding" }), set: vi.fn() } };
     render(companionState(0));
     await vi.waitFor(() => expect($("[data-always-on-details]")).not.toBeNull());
     expect(text()).toContain("Use this computer as an always-on home");
-    expect(text()).toContain("Updates come through your package manager");
     expect(text()).toMatch(/Keeps running when its window is closed\. Open \S+ again to bring the window back; to quit, press Alt and choose File → Quit\./);
     expect($("[data-always-on-system]")).toBeNull();
   });
@@ -188,7 +186,7 @@ describe("on the main computer", () => {
       { id: "local", name: "This computer", kind: "local" },
       { id: "cloud", name: "My Cloud", kind: "remote", origin: "https://cloud.example.test", home: true },
       { id: "mini", name: "Mac mini", kind: "remote", origin: "http://mini.tail1234.ts.net:8799" },
-    ], [{ id: "mini", state: "connected", since: 1, version: "0.1.166", behind: false, install: null }]);
+    ], [{ id: "mini", state: "connected", since: 1, version: "0.1.166", install: null }]);
     const makeHome = vi.fn(async () => ({ started: true }));
     (globalThis as { ogb?: unknown }).ogb = { platform: "darwin", environments: env, workspaces: { probe: vi.fn(), makeHome, places: vi.fn(async () => ({ places: [], add: {} })), homeOffers: vi.fn(async () => ["mini"]) } };
     render(companionState(0));
@@ -219,7 +217,7 @@ describe("on the main computer", () => {
 
   it("a server main doesn't offer it for (or no longer, once the move is done): no Make … my home; the fold stays closed until asked", async () => {
     const env = environments([{ id: "mini", name: "Mac mini", kind: "remote", origin: "http://mini.tail1234.ts.net:8799" }],
-      [{ id: "mini", state: "connected", since: 1, version: "0.1.166", behind: false, install: null }]);
+      [{ id: "mini", state: "connected", since: 1, version: "0.1.166", install: null }]);
     let offers = ["mini"];
     let changed = () => {};
     const homeOffers = vi.fn(async () => offers);

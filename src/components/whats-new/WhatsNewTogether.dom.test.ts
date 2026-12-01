@@ -6,14 +6,14 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
 import { resetPlacesTogetherForTest, type PlacesTogetherState } from "@/lib/places-together";
-import type { WhatsNewAction, WhatsNewSlide, WhatsNewView } from "@/lib/whats-new";
+import type { WhatsNewView } from "@/lib/whats-new";
 import { TogetherNotice } from "../TogetherNotice";
 import { WhatsNewPopup } from "./WhatsNewPopup";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const VIEW: WhatsNewView = { slides: ["cloudNews", "teamNews", "together"], audience: "own", signedIn: true, staging: false, plans: {} };
 
-let host: HTMLDivElement, root: Root, said: PlacesTogetherState, lent: boolean, steps: Array<[WhatsNewAction, WhatsNewSlide]>;
+let host: HTMLDivElement, root: Root, said: PlacesTogetherState, lent: boolean;
 const state = (over: Partial<PlacesTogetherState> = {}): PlacesTogetherState => ({ v: 1, available: true, on: true, here: "computer",
   other: { home: "cloud", state: "ready", bots: [] }, notice: true, commands: lent, ...over });
 const page = {
@@ -25,7 +25,7 @@ const page = {
   noticeDone: vi.fn(async () => {}),
   setCommands: vi.fn(async (on: boolean) => { lent = on; return on; }),
 };
-const props = { report: vi.fn((action: WhatsNewAction, slide: WhatsNewSlide) => void steps.push([action, slide])), onBuy: vi.fn(), onOpenApps: vi.fn(), onDone: vi.fn() };
+const props = { onTogetherSeen: vi.fn(), onBuy: vi.fn(), onOpenApps: vi.fn(), onDone: vi.fn() };
 const flush = async () => { for (let i = 0; i < 5; i++) await act(async () => { await Promise.resolve(); }); };
 const show = async (view: WhatsNewView = VIEW) => { await act(async () => { root.render(createElement(WhatsNewPopup, { view, ...props })); }); await flush(); };
 const q = (selector: string) => host.querySelector<HTMLElement>(`[data-whats-new-slide]:not([inert]) ${selector}`);
@@ -46,7 +46,7 @@ const writes = () => [
 ];
 
 beforeEach(() => {
-  setLocale("en"); vi.clearAllMocks(); steps = []; lent = false; said = state();
+  setLocale("en"); vi.clearAllMocks(); lent = false; said = state();
   (window as { ogb?: unknown }).ogb = { placesTogether: page, openExternal: vi.fn(async () => true) };
   host = document.body.appendChild(document.createElement("div")); root = createRoot(host);
 });
@@ -59,7 +59,7 @@ describe("What's new's together slide", () => {
   it("comes last, with the notice's words and its two switches: the list on, commands off as lending says, and no buy button", async () => {
     await show();
     expect(host.querySelector("[data-whats-new]")!.getAttribute("data-whats-new")).toBe("cloudNews");
-    expect(steps, "opened on the first slide: the notice's is not seen").toEqual([["seen", "cloudNews"]]);
+    expect(props.onTogetherSeen).not.toHaveBeenCalled();
     await key("ArrowRight"); await key("ArrowRight"); await flush();
     expect(host.querySelector("[data-whats-new]")!.getAttribute("data-whats-new")).toBe("together");
     expect(q("h2")!.textContent).toBe("Your bots are in one list now");
@@ -68,7 +68,7 @@ describe("What's new's together slide", () => {
     expect(host.querySelector("[data-whats-new-slide='together']")!.textContent).toContain("work a Cloud bot hands to a bot here runs without commands");
     expect(q("[data-whats-new-got-it]")!.textContent, "the last slide, which only tells: Got it").toBe("Got it");
     expect(page.noticeShown, "the carousel tells main when it is seen, not the slide on its own").not.toHaveBeenCalled();
-    expect(steps).toEqual([["seen", "cloudNews"], ["next", "cloudNews"], ["seen", "teamNews"], ["next", "teamNews"], ["seen", "together"]]);
+    expect(props.onTogetherSeen).toHaveBeenCalledOnce();
   });
 
   it("the switches write the same state as the corner notice's: the list off, then back on, and commands on through main's own question", async () => {
@@ -117,7 +117,7 @@ describe("What's new's together slide", () => {
     expect(order, "no Not now on a slide that only tells").toEqual(["whats-new-together-list", "whats-new-together-commands", "Got it", "Slide 1 of 3"]);
     expect((await key("Escape")).defaultPrevented).toBe(true);
     expect(props.onDone).toHaveBeenCalledTimes(1);
-    expect(steps.at(-1)).toEqual(["close", "together"]);
+
   });
 
   it("alone, it ends with Got it, counted on its slide; before main has turned the default on it still shows the list on", async () => {
@@ -126,6 +126,6 @@ describe("What's new's together slide", () => {
     expect(q("[data-together-notice-list]")!.getAttribute("aria-checked"), "not drawn yet: shown on, as the slide's showing turns it on").toBe("true");
     await click("[data-whats-new-got-it]");
     expect(props.onDone).toHaveBeenCalledTimes(1);
-    expect(steps.at(-1)).toEqual(["got_it", "together"]);
+
   });
 });

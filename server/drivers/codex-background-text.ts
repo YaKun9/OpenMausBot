@@ -3,6 +3,7 @@
 // servers, plugins, notify or profiles; still signed in from CODEX_HOME), tools off, a read-only
 // sandbox, an empty temp folder, `--ephemeral`, the prompt on stdin. Any item besides text or
 // reasoning ends the call.
+import { codexLaunch } from "./codex-process.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -145,7 +146,7 @@ export async function runCodexOneShot(input: CodexOneShotInput): Promise<string>
   try {
     return await new Promise<string>((resolve, reject) => {
       const argv = codexBackgroundArgs({ model: input.model, modelProvider: input.modelProvider, providerArgs: input.providerArgs, cwd });
-      const child = input.spawn(input.cli, argv, { cwd, env: input.env, stdio: ["pipe", "pipe", "pipe"], botWork: true });
+      const child = input.spawn(...codexLaunch(input.cli, argv), { cwd, env: input.env, stdio: ["pipe", "pipe", "pipe"], botWork: true });
       const describe = input.describeError ?? ((message: string) => message.slice(0, 400));
       let settled = false;
       let closed = false;
